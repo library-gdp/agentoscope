@@ -6,6 +6,7 @@
 2. **푸시**: 원격 저장소(`origin`)에 브랜치를 push한다.
 3. **PR 생성**: `gh pr create`로 `main` 대상 Pull Request를 연다.
    - 해당 브랜치에 이미 열린 PR이 있으면 새로 만들지 않고 push만 한다.
+4. **Visualization E2E**: 이번에 push한 커밋이 Visualization(`packages/visualization/`, `packages/app/src/visualization-server.ts`)을 바꿨으면 `visualization-e2e` Skill을 실행해 E2E 스크린샷을 PR Review로 남긴다.
 
 ## 브랜치
 
