@@ -1,6 +1,7 @@
 name: PR Build
 
-# PR마다 릴리스와 같은 결과물을 빌드해 Artifact로 올리고, 다운로드 링크를 PR 댓글로 남깁니다.
+# PR마다 릴리스와 같은 결과물을 빌드해 Artifact로 올리고, 다운로드 링크와 실행 방법을 PR 댓글로 남깁니다.
+# 댓글 본문은 .github/pr-build-comment.md에서 고칩니다.
 
 on:
   pull_request:
@@ -71,33 +72,10 @@ jobs:
           URL_DARWIN_ARM64: ${{ steps.darwin-arm64.outputs.artifact-url }}
           URL_PLUGINS: ${{ steps.plugins.outputs.artifact-url }}
         run: |
-          marker='<!-- agentoscope-pr-build -->'
-          body=$(cat <<EOF
-          $marker
-          ## 빌드 결과물
-
-          커밋 \`${SHA:0:7}\`을 빌드했습니다([실행 기록]($RUN_URL)). 내려받으려면 GitHub에 로그인해야 합니다.
-
-          | 플랫폼 | 다운로드 |
-          |---|---|
-          | Linux x64 | [agentoscope-linux-x64]($URL_LINUX_X64) |
-          | Linux arm64 | [agentoscope-linux-arm64]($URL_LINUX_ARM64) |
-          | macOS arm64 | [agentoscope-darwin-arm64]($URL_DARWIN_ARM64) |
-          | Plugin | [agentoscope-plugins]($URL_PLUGINS) |
-
-          ### 실행 방법
-
-          Linux x64 기준입니다. 다른 플랫폼은 \`linux-x64\`를 바꿔 쓰세요.
-
-          \`\`\`sh
-          gh run download $RUN_ID -R $REPO -n agentoscope-linux-x64 -n agentoscope-plugins
-          chmod +x agentoscope-linux-x64/agentoscope-linux-x64
-          mkdir -p ~/.local/share/agentoscope/plugins && cp agentoscope-plugins/opencode.js ~/.local/share/agentoscope/plugins/
-          ./agentoscope-linux-x64/agentoscope-linux-x64 run
-          ./agentoscope-linux-x64/agentoscope-linux-x64 url   # 다른 터미널에서: 브라우저로 열 주소 출력
-          \`\`\`
-          EOF
-          )
+          export SHORT_SHA=${SHA:0:7}
+          # 템플릿의 쉘 변수(예: $ARCH)는 그대로 두고, 아래 목록의 변수만 바꿉니다.
+          body=$(envsubst '${SHORT_SHA} ${RUN_URL} ${RUN_ID} ${REPO} ${URL_LINUX_X64} ${URL_LINUX_ARM64} ${URL_DARWIN_ARM64} ${URL_PLUGINS}' < .github/pr-build-comment.md)
+          marker=$(head -n 1 .github/pr-build-comment.md)
           id=$(gh api --paginate "repos/$REPO/issues/$PR/comments" \
             --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id" | head -n 1)
           if [[ -n "$id" ]]; then
