@@ -1,0 +1,101 @@
+name: PR Build
+
+# PR마다 릴리스와 같은 결과물을 빌드해 Artifact로 올리고, 다운로드 링크를 PR 댓글로 남깁니다.
+
+on:
+  pull_request:
+
+concurrency:
+  group: pr-build-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      - run: bun scripts/release-build.ts
+
+      - id: linux-x64
+        uses: actions/upload-artifact@v4
+        with:
+          name: agentoscope-linux-x64
+          path: |
+            dist/release/agentoscope-linux-x64
+            dist/release/SHA256SUMS
+          if-no-files-found: error
+      - id: linux-arm64
+        uses: actions/upload-artifact@v4
+        with:
+          name: agentoscope-linux-arm64
+          path: |
+            dist/release/agentoscope-linux-arm64
+            dist/release/SHA256SUMS
+          if-no-files-found: error
+      - id: darwin-arm64
+        uses: actions/upload-artifact@v4
+        with:
+          name: agentoscope-darwin-arm64
+          path: |
+            dist/release/agentoscope-darwin-arm64
+            dist/release/SHA256SUMS
+          if-no-files-found: error
+      - id: plugins
+        uses: actions/upload-artifact@v4
+        with:
+          name: agentoscope-plugins
+          path: |
+            dist/release/opencode.js
+            dist/release/SHA256SUMS
+          if-no-files-found: error
+
+      # fork에서 연 PR은 토큰에 쓰기 권한이 없어 댓글을 남기지 않습니다. Artifact는 실행 페이지에서 받을 수 있습니다.
+      - name: Comment download links
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          URL_LINUX_X64: ${{ steps.linux-x64.outputs.artifact-url }}
+          URL_LINUX_ARM64: ${{ steps.linux-arm64.outputs.artifact-url }}
+          URL_DARWIN_ARM64: ${{ steps.darwin-arm64.outputs.artifact-url }}
+          URL_PLUGINS: ${{ steps.plugins.outputs.artifact-url }}
+        run: |
+          marker='<!-- agentoscope-pr-build -->'
+          body=$(cat <<EOF
+          $marker
+          ## 빌드 결과물
+
+          커밋 \`${SHA:0:7}\`을 빌드했습니다([실행 기록]($RUN_URL)). 내려받으려면 GitHub에 로그인해야 합니다.
+
+          | 플랫폼 | 다운로드 |
+          |---|---|
+          | Linux x64 | [agentoscope-linux-x64]($URL_LINUX_X64) |
+          | Linux arm64 | [agentoscope-linux-arm64]($URL_LINUX_ARM64) |
+          | macOS arm64 | [agentoscope-darwin-arm64]($URL_DARWIN_ARM64) |
+          | Plugin | [agentoscope-plugins]($URL_PLUGINS) |
+
+          zip을 풀면 실행 권한이 빠지므로 \`chmod +x agentoscope-<플랫폼>\`을 한 뒤 실행하세요. Plugin \`.js\`는 Plugin 디렉터리(기본값 \`~/.local/share/agentoscope/plugins\`)에 넣습니다.
+
+          \`\`\`sh
+          gh run download $RUN_ID -R $REPO -n agentoscope-linux-x64 -n agentoscope-plugins
+          \`\`\`
+          EOF
+          )
+          id=$(gh api --paginate "repos/$REPO/issues/$PR/comments" \
+            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id" | head -n 1)
+          if [[ -n "$id" ]]; then
+            gh api -X PATCH "repos/$REPO/issues/comments/$id" -f body="$body" > /dev/null
+          else
+            gh api -X POST "repos/$REPO/issues/$PR/comments" -f body="$body" > /dev/null
+          fi
