@@ -1,7 +1,7 @@
 name: PR Build
 
 # PR마다 릴리스와 같은 결과물을 빌드해 Artifact로 올리고, 다운로드 링크와 실행 방법을 PR 댓글로 남깁니다.
-# 댓글 본문은 .github/pr-build-comment.md에서 고칩니다.
+# 댓글 본문은 .github/pr-build/comment.md에서 고칩니다.
 
 on:
   pull_request:
@@ -24,37 +24,35 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun scripts/release-build.ts
 
+      # 플랫폼마다 바로 실행할 수 있는 묶음(실행 파일, config.toml, plugins/)을 만듭니다.
+      - name: Assemble bundles
+        run: |
+          for target in linux-x64 linux-arm64 darwin-arm64; do
+            dir="dist/pr/agentoscope-$target"
+            mkdir -p "$dir/plugins"
+            cp "dist/release/agentoscope-$target" "$dir/agentoscope"
+            cp dist/release/opencode.js "$dir/plugins/"
+            cp .github/pr-build/config.toml "$dir/"
+            (cd "$dir" && sha256sum agentoscope config.toml plugins/opencode.js > SHA256SUMS)
+          done
+
       - id: linux-x64
         uses: actions/upload-artifact@v4
         with:
           name: agentoscope-linux-x64
-          path: |
-            dist/release/agentoscope-linux-x64
-            dist/release/SHA256SUMS
+          path: dist/pr/agentoscope-linux-x64/
           if-no-files-found: error
       - id: linux-arm64
         uses: actions/upload-artifact@v4
         with:
           name: agentoscope-linux-arm64
-          path: |
-            dist/release/agentoscope-linux-arm64
-            dist/release/SHA256SUMS
+          path: dist/pr/agentoscope-linux-arm64/
           if-no-files-found: error
       - id: darwin-arm64
         uses: actions/upload-artifact@v4
         with:
           name: agentoscope-darwin-arm64
-          path: |
-            dist/release/agentoscope-darwin-arm64
-            dist/release/SHA256SUMS
-          if-no-files-found: error
-      - id: plugins
-        uses: actions/upload-artifact@v4
-        with:
-          name: agentoscope-plugins
-          path: |
-            dist/release/opencode.js
-            dist/release/SHA256SUMS
+          path: dist/pr/agentoscope-darwin-arm64/
           if-no-files-found: error
 
       # fork에서 연 PR은 토큰에 쓰기 권한이 없어 댓글을 남기지 않습니다. Artifact는 실행 페이지에서 받을 수 있습니다.
@@ -70,12 +68,11 @@ jobs:
           URL_LINUX_X64: ${{ steps.linux-x64.outputs.artifact-url }}
           URL_LINUX_ARM64: ${{ steps.linux-arm64.outputs.artifact-url }}
           URL_DARWIN_ARM64: ${{ steps.darwin-arm64.outputs.artifact-url }}
-          URL_PLUGINS: ${{ steps.plugins.outputs.artifact-url }}
         run: |
           export SHORT_SHA=${SHA:0:7}
           # 템플릿의 쉘 변수(예: $ARCH)는 그대로 두고, 아래 목록의 변수만 바꿉니다.
-          body=$(envsubst '${SHORT_SHA} ${RUN_URL} ${RUN_ID} ${REPO} ${URL_LINUX_X64} ${URL_LINUX_ARM64} ${URL_DARWIN_ARM64} ${URL_PLUGINS}' < .github/pr-build-comment.md)
-          marker=$(head -n 1 .github/pr-build-comment.md)
+          body=$(envsubst '${SHORT_SHA} ${RUN_URL} ${RUN_ID} ${REPO} ${URL_LINUX_X64} ${URL_LINUX_ARM64} ${URL_DARWIN_ARM64}' < .github/pr-build/comment.md)
+          marker=$(head -n 1 .github/pr-build/comment.md)
           id=$(gh api --paginate "repos/$REPO/issues/$PR/comments" \
             --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id" | head -n 1)
           if [[ -n "$id" ]]; then
