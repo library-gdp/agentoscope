@@ -1,0 +1,92 @@
+name: PR Build
+
+# PR마다 릴리스와 같은 결과물을 빌드해 Artifact로 올리고, 다운로드 링크와 실행 방법을 PR 댓글로 남깁니다.
+# 댓글 본문은 .github/pr-build/comment.md에서 고칩니다.
+
+on:
+  pull_request:
+
+concurrency:
+  group: pr-build-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      # Windows는 지원 플랫폼이 아니므로 릴리스에는 넣지 않고, PR을 확인하는 용도로만 빌드합니다.
+      - run: bun scripts/release-build.ts windows-x64
+
+      # 플랫폼마다 바로 실행할 수 있는 묶음(실행 파일, config.toml, plugins/)을 만듭니다.
+      - name: Assemble bundles
+        run: |
+          for target in linux-x64 linux-arm64 darwin-arm64 windows-x64; do
+            dir="dist/pr/agentoscope-$target"
+            exe=""
+            if [[ "$target" == windows-* ]]; then exe=".exe"; fi
+            mkdir -p "$dir/plugins"
+            cp "dist/release/agentoscope-$target$exe" "$dir/agentoscope$exe"
+            cp dist/release/opencode.js "$dir/plugins/"
+            cp .github/pr-build/config.toml "$dir/"
+            (cd "$dir" && sha256sum "agentoscope$exe" config.toml plugins/opencode.js > SHA256SUMS)
+          done
+
+      - id: linux-x64
+        uses: actions/upload-artifact@v4
+        with:
+          name: agentoscope-linux-x64
+          path: dist/pr/agentoscope-linux-x64/
+          if-no-files-found: error
+      - id: linux-arm64
+        uses: actions/upload-artifact@v4
+        with:
+          name: agentoscope-linux-arm64
+          path: dist/pr/agentoscope-linux-arm64/
+          if-no-files-found: error
+      - id: darwin-arm64
+        uses: actions/upload-artifact@v4
+        with:
+          name: agentoscope-darwin-arm64
+          path: dist/pr/agentoscope-darwin-arm64/
+          if-no-files-found: error
+      - id: windows-x64
+        uses: actions/upload-artifact@v4
+        with:
+          name: agentoscope-windows-x64
+          path: dist/pr/agentoscope-windows-x64/
+          if-no-files-found: error
+
+      # fork에서 연 PR은 토큰에 쓰기 권한이 없어 댓글을 남기지 않습니다. Artifact는 실행 페이지에서 받을 수 있습니다.
+      - name: Comment download links
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          URL_LINUX_X64: ${{ steps.linux-x64.outputs.artifact-url }}
+          URL_LINUX_ARM64: ${{ steps.linux-arm64.outputs.artifact-url }}
+          URL_DARWIN_ARM64: ${{ steps.darwin-arm64.outputs.artifact-url }}
+          URL_WINDOWS_X64: ${{ steps.windows-x64.outputs.artifact-url }}
+        run: |
+          export SHORT_SHA=${SHA:0:7}
+          # 템플릿의 쉘 변수(예: $ARCH)는 그대로 두고, 아래 목록의 변수만 바꿉니다.
+          body=$(envsubst '${SHORT_SHA} ${RUN_URL} ${RUN_ID} ${REPO} ${URL_LINUX_X64} ${URL_LINUX_ARM64} ${URL_DARWIN_ARM64} ${URL_WINDOWS_X64}' < .github/pr-build/comment.md)
+          marker=$(head -n 1 .github/pr-build/comment.md)
+          id=$(gh api --paginate "repos/$REPO/issues/$PR/comments" \
+            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id" | head -n 1)
+          if [[ -n "$id" ]]; then
+            gh api -X PATCH "repos/$REPO/issues/comments/$id" -f body="$body" > /dev/null
+          else
+            gh api -X POST "repos/$REPO/issues/$PR/comments" -f body="$body" > /dev/null
+          fi
