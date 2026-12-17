@@ -85,10 +85,16 @@ jobs:
           | macOS arm64 | [agentoscope-darwin-arm64]($URL_DARWIN_ARM64) |
           | Plugin | [agentoscope-plugins]($URL_PLUGINS) |
 
-          zip을 풀면 실행 권한이 빠지므로 \`chmod +x agentoscope-<플랫폼>\`을 한 뒤 실행하세요. Plugin \`.js\`는 Plugin 디렉터리(기본값 \`~/.local/share/agentoscope/plugins\`)에 넣습니다.
+          ### 실행 방법
+
+          Linux x64 기준입니다. 다른 플랫폼은 \`linux-x64\`를 바꿔 쓰세요.
 
           \`\`\`sh
           gh run download $RUN_ID -R $REPO -n agentoscope-linux-x64 -n agentoscope-plugins
+          chmod +x agentoscope-linux-x64/agentoscope-linux-x64
+          mkdir -p ~/.local/share/agentoscope/plugins && cp agentoscope-plugins/opencode.js ~/.local/share/agentoscope/plugins/
+          ./agentoscope-linux-x64/agentoscope-linux-x64 run
+          ./agentoscope-linux-x64/agentoscope-linux-x64 url   # 다른 터미널에서: 브라우저로 열 주소 출력
           \`\`\`
           EOF
           )
