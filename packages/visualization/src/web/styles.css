@@ -158,6 +158,29 @@ pre,
     outline: 2px solid #2a6fdb;
 }
 
+/* 세로 순서 고르기 */
+
+.order {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    border: none;
+    padding: 0;
+    margin: 0;
+}
+
+.order legend {
+    float: left;
+    padding: 0 6px 0 0;
+    color: var(--muted);
+}
+
+.order label {
+    display: flex;
+    gap: 2px;
+    align-items: center;
+}
+
 /* Lane과 Node, Edge를 그리는 Rail */
 
 .rail {

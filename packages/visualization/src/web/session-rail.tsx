@@ -30,8 +30,10 @@ export interface RailRow {
     readonly kind: RailKind;
     /** 이 행이 놓인 Lane과 그 바깥 Lane의 Agent ID입니다. 마지막이 이 행의 Agent입니다. */
     readonly lanes: readonly string[];
-    /** `lanes`와 같은 순서의 Lane 자리(왼쪽부터 0)입니다. */
+    /** `lanes`와 같은 순서의 Lane 자리(왼쪽부터 0)입니다. 그때 열려 있는 Lane을 모두 담습니다. */
     readonly columns: readonly number[];
+    /** 이 행의 Agent가 쓰는 Lane의 자리입니다. */
+    readonly ownColumn: number;
     /** Spawn, Return 행에서 갈라지거나 합쳐지는 Subagent의 Agent ID입니다. */
     readonly branchAgentId?: string;
     /** 그 Subagent의 Lane 자리입니다. */
@@ -100,7 +102,7 @@ export function buildRails(
         const stack = stacks[index] ?? new Map<number, string>();
         const previous = stacks[index - 1] ?? new Map<number, string>();
         const next = stacks[index + 1] ?? new Map<number, string>();
-        const ownColumn = row.columns.at(-1) ?? 0;
+        const ownColumn = row.ownColumn;
         const segments: Segment[] = [];
         for (const [column, agentId] of [...stack].sort((a, b) => a[0] - b[0])) {
             // 갈라지거나 합쳐지는 Lane은 세로선이 아니라 곡선으로 그립니다.
