@@ -33,6 +33,7 @@ import {
     preview,
 } from "./format";
 import { buildRails, RailCell, type RailRow } from "./session-rail";
+import { ThemeToggle } from "./theme";
 
 // ── Row ───────────────────────────────────────────────────────────────
 
@@ -406,12 +407,16 @@ export function SessionGraph({ session }: { readonly session: SessionRef }) {
 
     // Agent마다 정한 Lane 색입니다. 기록에 없는 Agent는 에이전트 id로 정합니다.
     const colors = useMemo(() => laneColors(detail?.agents ?? []), [detail]);
-    const colorOf = (agentId: string) => colors.get(agentId) ?? laneColor(agentId);
+    const colorOf = (agentId: string) => colors.get(agentId) ?? laneColor(agentId, isMain(agentId));
 
     // 행마다 Lane과 Node, Edge를 그릴 Rail입니다.
     const { rails, width: railWidth } = useMemo(
-        () => buildRails(railRows(rows), (agentId) => colors.get(agentId) ?? laneColor(agentId)),
-        [rows, colors],
+        () =>
+            buildRails(
+                railRows(rows),
+                (agentId) => colors.get(agentId) ?? laneColor(agentId, agentId === main?.agentId),
+            ),
+        [rows, colors, main],
     );
 
     // Token 막대의 길이는 불러온 LLM Call 가운데 가장 큰 Context 크기를 기준으로 합니다.
@@ -467,7 +472,10 @@ export function SessionGraph({ session }: { readonly session: SessionRef }) {
     return (
         <main class={`graph-page ${selection === undefined ? "" : "with-detail"}`}>
             <header class="graph-header">
-                <a href="#/">&lt; Sessions</a>
+                <div class="header-top">
+                    <a href="#/">&lt; Sessions</a>
+                    <ThemeToggle />
+                </div>
                 <h1 title={`Session ID: ${detail.sessionId}`}>
                     {detail.title ??
                         (firstPrompt === undefined
