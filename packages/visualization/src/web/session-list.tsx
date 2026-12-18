@@ -79,9 +79,15 @@ export function SessionList() {
             <ul class="sessions">
                 {sessions.map((session) => (
                     <li key={`${session.agentKind}/${session.sessionId}`}>
-                        <a class="session-card" href={sessionHash(session)}>
+                        <a
+                            class="session-card"
+                            href={sessionHash(session)}
+                            title={`Session ID: ${session.sessionId}`}
+                        >
                             <div class="session-title">
-                                <span class="session-id">{session.sessionId}</span>
+                                <span class="session-name">
+                                    {session.title ?? session.sessionId}
+                                </span>
                                 <span class="agent-kind">{session.agentKind}</span>
                                 {session.cwd !== undefined && (
                                     <span class="cwd">{session.cwd}</span>

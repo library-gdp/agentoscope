@@ -80,8 +80,8 @@ bun scripts/e2e/serve.ts start
 
 | Session | cwd | 내용 |
 |---|---|---|
-| `ses_e2e_main` | `/work/todo-app` | Turn 3개. Turn 1: reasoning, `read`, `edit`, `bash` Tool Call, LLM Call 3개. Turn 2: `task` Tool Call이 Subagent `ses_e2e_child`(`grep` Tool Call)를 띄움. Turn 3: 실패한 `bash` Tool Call 뒤 다시 시도 |
-| `ses_e2e_other` | `/work/blog` | Turn 1개, `edit` Tool Call 하나 |
+| `ses_e2e_main` | `/work/todo-app` | Session 제목 `Add a done flag to Todo`. Turn 3개. Turn 1: reasoning, `read`, `edit`, `bash` Tool Call, LLM Call 3개. Turn 2: `task` Tool Call이 Subagent `ses_e2e_child`(`grep` Tool Call)를 띄움. Turn 3: 실패한 `bash` Tool Call 뒤 다시 시도 |
+| `ses_e2e_other` | `/work/blog` | Session 제목 없음. Turn 1개, `edit` Tool Call 하나 |
 
 변경을 확인하는 데 필요한 데이터(예: Compaction, 중단된 Turn, 큰 본문)가 없으면 `seed-opencode-db.ts`에 더하고 같은 PR에 커밋합니다. Session을 더하면 `SEEDED_SESSIONS`도 고칩니다. `packages/plugin-opencode/test/opencode-db.ts`의 `FakeOpenCode`와 `packages/plugin-opencode/test/collector.test.ts`에 OpenCode의 기록 순서를 따르는 예가 있습니다.
 

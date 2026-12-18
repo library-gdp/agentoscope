@@ -357,6 +357,7 @@ class DefaultQueryApi implements QueryApi {
             turnCount: times.length,
             usage: sumUsage(agents.map((agent) => agent.usage)),
         };
+        if (session.title !== undefined) summary.title = session.title;
         if (session.cwd !== undefined) summary.cwd = session.cwd;
         if (session.host !== undefined) summary.host = session.host;
         for (const agent of agentSummaries) {

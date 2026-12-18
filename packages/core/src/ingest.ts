@@ -125,6 +125,11 @@ class DefaultIngestService implements IngestService {
                 });
             }
 
+            const title = request.session.title;
+            if (title !== undefined && title !== session.title) {
+                tx.setSessionTitle(session.pk, title);
+            }
+
             const agent = tx.ensureAgent(session.pk, request.agent.id);
             const parentId = fillable(
                 agent.parentId,

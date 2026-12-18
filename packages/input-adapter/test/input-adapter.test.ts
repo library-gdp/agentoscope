@@ -88,6 +88,16 @@ describe("receive", () => {
         ]);
     });
 
+    test("passes a session title and treats an empty one as absent", async () => {
+        const { adapter, requests } = setup();
+        await adapter.receive(unit({ session: { id: "s1", title: "Fix the login test" } }));
+        await adapter.receive(unit({ session: { id: "s1", title: "" } }));
+        expect(requests.map((request) => request.session)).toEqual([
+            { id: "s1", title: "Fix the login test" },
+            { id: "s1" },
+        ]);
+    });
+
     test("keeps unknown fields, event types and content blocks in the body", async () => {
         const { adapter, requests } = setup();
         const events = [
@@ -127,6 +137,7 @@ describe("receive", () => {
         const { adapter, requests } = setup();
         const cases = [
             unit({ session: { cwd: "/work" } }),
+            unit({ session: { id: "s1", title: 1 } }),
             unit({ source: { agent: "claude-code" } }),
             unit({ turn: { id: "u1", position: -1 } }),
             unit({

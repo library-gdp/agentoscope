@@ -26,7 +26,7 @@ export class FakeOpenCode {
         this.db = new Database(path, { create: true });
         this.db.exec("PRAGMA journal_mode = WAL");
         this.db.exec(`
-            CREATE TABLE IF NOT EXISTS session (id text PRIMARY KEY, parent_id text, directory text NOT NULL);
+            CREATE TABLE IF NOT EXISTS session (id text PRIMARY KEY, parent_id text, directory text NOT NULL, title text NOT NULL DEFAULT '');
             CREATE TABLE IF NOT EXISTS event_sequence (aggregate_id text PRIMARY KEY, seq integer NOT NULL, owner_id text);
             CREATE TABLE IF NOT EXISTS event (
                 id text PRIMARY KEY, aggregate_id text NOT NULL, seq integer NOT NULL,
@@ -83,6 +83,12 @@ export class FakeOpenCode {
                 time: { created: this.tick() },
             },
         });
+    }
+
+    /** session의 제목을 OpenCode처럼 바꾸고 `session.updated.1`을 기록합니다. */
+    rename(id: string, title: string): string {
+        this.db.query("UPDATE session SET title = ? WHERE id = ?").run(title, id);
+        return this.event(id, "session.updated.1", { info: { id, title } });
     }
 
     /** session과 그 이벤트를 지웁니다. */

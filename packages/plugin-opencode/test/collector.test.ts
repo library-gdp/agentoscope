@@ -183,6 +183,24 @@ describe("OpenCode collector", () => {
         });
     });
 
+    test("sends the current title of the main agent session", async () => {
+        const { opencode, dbPath, state } = setup();
+        opencode.session("ses_main");
+        opencode.user("ses_main", "msg_u1", "summarize");
+        const first = await collectOnce(dbPath, state);
+        expect(first.units[0]?.session).toEqual({ id: "ses_main", cwd: "/work/project" });
+
+        opencode.rename("ses_main", "Summarize the project");
+        opencode.session("ses_child", { parent: "ses_main" });
+        opencode.user("ses_child", "msg_c1", "look around");
+        opencode.user("ses_main", "msg_u2", "again");
+        const { units } = await collectOnce(dbPath, state);
+        expect(units.map((unit) => [unit.agent.id, unit.session])).toEqual([
+            ["ses_main", { id: "ses_main", cwd: "/work/project", title: "Summarize the project" }],
+            ["ses_child", { id: "ses_main", cwd: "/work/project", title: "Summarize the project" }],
+        ]);
+    });
+
     test("records a user interruption with the response received so far", async () => {
         const { opencode, dbPath, state } = setup();
         opencode.session("ses_main");

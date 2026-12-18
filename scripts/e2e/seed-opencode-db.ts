@@ -122,6 +122,8 @@ function seedMainSession(opencode: FakeOpenCode): void {
 
     // Turn 1: 파일을 읽고 고친 뒤 테스트를 돌립니다.
     opencode.user(s, "msg_e2e_u1", "Add a `done` flag to the Todo type and update the tests.");
+    // OpenCode처럼 첫 사용자 입력 뒤에 만든 제목을 기록합니다. ses_e2e_other는 제목을 두지 않습니다.
+    opencode.rename(s, "Add a done flag to Todo");
     llmCall(
         opencode,
         s,

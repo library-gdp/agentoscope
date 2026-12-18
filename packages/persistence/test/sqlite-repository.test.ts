@@ -71,11 +71,11 @@ function addEvents(
 }
 
 describe("schema", () => {
-    test("version 1 is the DDL of 009.TABLE_DEFINITION.md", async () => {
+    test("each migration is the SQL of 009.TABLE_DEFINITION.md in order", async () => {
         const doc = await Bun.file(DOC).text();
-        const ddl = /```sql\n([\s\S]*?)\n```/.exec(doc)?.[1];
-        expect(SCHEMA_V1).toBe(ddl ?? "");
-        expect(MIGRATIONS).toEqual([SCHEMA_V1]);
+        const blocks = [...doc.matchAll(/```sql\n([\s\S]*?)\n```/g)].map((match) => match[1]);
+        expect(MIGRATIONS[0]).toBe(SCHEMA_V1);
+        expect(blocks).toEqual([...MIGRATIONS]);
     });
 });
 
@@ -105,6 +105,31 @@ describe("openSqliteRepository", () => {
             n: 10,
         });
         db.close();
+    });
+
+    test("keeps the stored sessions when migrating from version 1", () => {
+        const path = temporaryPath();
+        open(path).close();
+        const v1 = new Database(path);
+        v1.exec("DROP TABLE session");
+        v1.exec(SCHEMA_V1.slice(0, SCHEMA_V1.indexOf(";") + 1));
+        v1.exec(
+            "INSERT INTO session (agent_kind, session_id, cwd) VALUES ('opencode', 's1', '/a')",
+        );
+        v1.exec("PRAGMA user_version = 1");
+        v1.close();
+        const repository = open(path);
+        expect(repository.findSession({ agentKind: "opencode", sessionId: "s1" })).toMatchObject({
+            cwd: "/a",
+        });
+        repository.write((tx) => {
+            const session = tx.ensureSession("opencode", "s1");
+            expect(session.title).toBeUndefined();
+            tx.setSessionTitle(session.pk, "Fix the login test");
+        });
+        expect(repository.findSession({ agentKind: "opencode", sessionId: "s1" })?.title).toBe(
+            "Fix the login test",
+        );
     });
 
     test("refuses a database newer than the code", () => {

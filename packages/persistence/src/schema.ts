@@ -134,5 +134,8 @@ CREATE TABLE derivation (
   version INTEGER NOT NULL
 ) STRICT;`;
 
+/** 스키마 버전 1을 2로 올립니다. Session 제목을 담는 열을 더합니다. */
+export const MIGRATION_V2 = "ALTER TABLE session ADD COLUMN title TEXT;";
+
 /** 스키마 버전을 하나씩 올리는 SQL입니다. 길이가 이 코드가 아는 최신 스키마 버전입니다. */
-export const MIGRATIONS: readonly string[] = [SCHEMA_V1];
+export const MIGRATIONS: readonly string[] = [SCHEMA_V1, MIGRATION_V2];

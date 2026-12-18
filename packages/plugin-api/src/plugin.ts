@@ -59,6 +59,8 @@ export interface PluginTransportUnit {
         readonly id: string;
         /** 에이전트의 작업 디렉터리입니다. 알 수 없으면 뺍니다. */
         readonly cwd?: string;
+        /** 에이전트가 기록한 Session 제목입니다. 넘기는 때에 Plugin이 아는 가장 최근 값이며, 없으면 뺍니다. */
+        readonly title?: string;
     };
     readonly agent: {
         /** events를 기록한 Agent의 Agent ID입니다. */

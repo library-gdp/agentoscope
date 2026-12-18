@@ -27,6 +27,7 @@ export interface TurnKey {
 
 export interface SessionRecord {
     readonly pk: number;
+    readonly title?: string;
     readonly cwd?: string;
     readonly host?: string;
 }
@@ -66,6 +67,8 @@ export interface WriteTransaction {
     ensureSession(agentKind: string, sessionId: string): SessionRecord;
     /** Session의 비어 있는 필드만 채웁니다. */
     fillSession(sessionPk: number, fields: { readonly cwd?: string; readonly host?: string }): void;
+    /** Session 제목을 바꿉니다. 제목은 채우기 규칙과 달리 나중에 받은 값으로 바꿉니다. */
+    setSessionTitle(sessionPk: number, title: string): void;
     /** Agent를 찾고, 없으면 추가합니다. */
     ensureAgent(sessionPk: number, agentId: string): AgentRecord;
     /** Agent의 부모 Agent ID가 비어 있을 때만 채웁니다. */
@@ -90,6 +93,7 @@ export interface WriteTransaction {
 
 export interface StoredSession extends SessionRef {
     readonly pk: number;
+    readonly title?: string;
     readonly cwd?: string;
     readonly host?: string;
     /** 이 Session의 Transport Unit을 처음 받은 시각입니다. */
