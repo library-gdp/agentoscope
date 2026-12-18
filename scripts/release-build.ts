@@ -2,12 +2,9 @@ import { createHash } from "node:crypto";
 import { mkdir, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 
-/**
- * 지원 플랫폼별 실행 파일과 Plugin, SHA-256 체크섬을 dist/release에 만듭니다.
- * 지원하지 않는 플랫폼의 실행 파일도 만들려면 인자로 넘깁니다(예: bun scripts/release-build.ts windows-x64).
- */
+/** 지원 플랫폼별 실행 파일과 Plugin, SHA-256 체크섬을 dist/release에 만듭니다. */
 
-const TARGETS = ["linux-x64", "linux-arm64", "darwin-arm64", ...Bun.argv.slice(2)];
+const TARGETS = ["linux-x64", "linux-arm64", "darwin-arm64"];
 
 const release = join(import.meta.dir, "..", "dist", "release");
 
