@@ -31,6 +31,7 @@ import {
     laneColor,
     preview,
 } from "./format";
+import { buildRails, RailCell, type RailRow } from "./session-rail";
 
 // ── Row ───────────────────────────────────────────────────────────────
 
@@ -242,6 +243,14 @@ export function SessionGraph({ session }: { readonly session: SessionRef }) {
         return result;
     }, [main, agents, turns, nodes, expanded, shownLanes]);
 
+    const isMain = (agentId: string) => agentId === main?.agentId;
+
+    // 행마다 Lane과 Node, Edge를 그릴 Rail입니다.
+    const { rails, width: railWidth } = useMemo(
+        () => buildRails(rows.map(railRow), (agentId) => agentId === main?.agentId),
+        [rows, main],
+    );
+
     // Token 막대의 길이는 불러온 LLM Call 가운데 가장 큰 Context 크기를 기준으로 합니다.
     const maxContext = useMemo(() => {
         let max = 1;
@@ -270,7 +279,6 @@ export function SessionGraph({ session }: { readonly session: SessionRef }) {
             if (!next.delete(key)) next.add(key);
             return next;
         });
-    const isMain = (agentId: string) => agentId === main?.agentId;
     const select = (row: Row): Selection | undefined => {
         const agentId = row.lanes.at(-1) ?? "";
         switch (row.kind) {
@@ -322,14 +330,17 @@ export function SessionGraph({ session }: { readonly session: SessionRef }) {
             </header>
             <section class="graph" aria-label="Session Graph">
                 {main === undefined && <p class="empty">The Main Agent has not been recorded.</p>}
-                {rows.map((row) => {
+                {rows.map((row, index) => {
                     const target = select(row);
                     const selected = target !== undefined && sameSelection(target, selection);
+                    const rail = rails[index];
+                    const agentId = row.lanes.at(-1) ?? "";
+                    const signal = isSignal(row);
                     return (
                         // biome-ignore lint/a11y/useSemanticElements: 행 안에 Turn을 접는 버튼이 있어 button으로 둘 수 없습니다.
                         <div
                             key={row.key}
-                            class={`row row-${row.kind}${isSignal(row) ? " signal" : ""}${
+                            class={`row row-${row.kind}${signal ? " signal" : ""}${
                                 selected ? " selected" : ""
                             }`}
                             role="button"
@@ -351,7 +362,17 @@ export function SessionGraph({ session }: { readonly session: SessionRef }) {
                             onMouseLeave={() => setHovered(undefined)}
                             onBlur={() => setHovered(undefined)}
                         >
-                            <Gutter lanes={row.lanes} isMain={isMain} kind={row.kind} />
+                            {rail !== undefined && (
+                                <RailCell
+                                    rail={rail}
+                                    width={railWidth}
+                                    signal={signal}
+                                    color={laneColor(agentId, isMain(agentId))}
+                                />
+                            )}
+                            <span class="signal-mark" title={signal ? "Signal" : undefined}>
+                                {signal ? "!" : ""}
+                            </span>
                             <RowLabel row={row} toggle={toggle} agents={agents} turns={turns} />
                             <span class="tokens">
                                 <TokenCell row={row} maxContext={maxContext} agents={agents} />
@@ -454,44 +475,16 @@ function sameSelection(a: Selection, b: Selection | undefined): boolean {
 
 // ── 행의 부분 ─────────────────────────────────────────────────────────
 
-const GLYPHS: Record<Row["kind"], string> = {
-    turn: "@",
-    loading: "·",
-    llm_call: "*",
-    tool_call: "o",
-    spawn: "\\",
-    return: "/",
-    compaction: "=",
-    interrupt: "x",
-    gap: "⋮",
-};
-
-function Gutter({
-    lanes,
-    isMain,
-    kind,
-}: {
-    readonly lanes: readonly string[];
-    readonly isMain: (agentId: string) => boolean;
-    readonly kind: Row["kind"];
-}) {
-    return (
-        <span class="gutter" aria-hidden="true">
-            {lanes.map((agentId, index) => {
-                const color = laneColor(agentId, isMain(agentId));
-                const own = index === lanes.length - 1;
-                return (
-                    <span key={agentId} class="lane" style={{ borderColor: color }}>
-                        {own && (
-                            <span class={`glyph glyph-${kind}`} style={{ color }}>
-                                {kind === "tool_call" ? `├${GLYPHS[kind]}` : GLYPHS[kind]}
-                            </span>
-                        )}
-                    </span>
-                );
-            })}
-        </span>
-    );
+/** Rail이 그릴 행의 정보입니다. Spawn과 Return 행은 갈라지거나 합쳐지는 Subagent를 함께 넘깁니다. */
+function railRow(row: Row): RailRow {
+    switch (row.kind) {
+        case "spawn":
+            return { kind: row.kind, lanes: row.lanes, branchAgentId: row.agent.agentId };
+        case "return":
+            return { kind: row.kind, lanes: row.lanes, branchAgentId: row.agentId };
+        default:
+            return { kind: row.kind, lanes: row.lanes };
+    }
 }
 
 function RowLabel({

@@ -136,7 +136,8 @@ pre,
 .row {
     display: flex;
     align-items: center;
-    min-height: 24px;
+    height: 26px;
+    box-sizing: border-box;
     cursor: default;
     border-radius: 3px;
 }
@@ -157,42 +158,85 @@ pre,
     outline: 2px solid #2a6fdb;
 }
 
-.row.signal .glyph::after {
-    content: "!";
+/* Lane과 Node, Edge를 그리는 Rail */
+
+.rail {
+    flex: none;
+    display: block;
+}
+
+.lane-line {
+    stroke-width: 2;
+}
+
+.lane-line.dashed {
+    stroke-dasharray: 3 3;
+}
+
+.edge-spawn,
+.edge-return {
+    fill: none;
+    stroke-width: 2;
+    stroke-linecap: round;
+}
+
+.edge-request {
+    fill: none;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    opacity: 0.55;
+}
+
+.node-ring {
+    fill: none;
+    stroke-width: 2;
+}
+
+.node-hollow {
+    fill: var(--bg);
+    stroke-width: 1.5;
+}
+
+.node-hollow.dashed {
+    stroke-dasharray: 2 2;
+}
+
+.node-interrupt {
+    fill: none;
+    stroke: var(--signal);
+    stroke-width: 2;
+    stroke-linecap: round;
+}
+
+.node-signal {
+    fill: none;
+    stroke: var(--signal);
+    stroke-width: 1.5;
+}
+
+.compaction-line {
+    stroke: var(--line);
+    stroke-width: 1;
+    stroke-dasharray: 4 3;
+}
+
+/* Signal은 색만으로 알리지 않고 글자도 함께 둡니다. */
+.signal-mark {
+    flex: none;
+    width: 12px;
+    text-align: center;
     color: var(--signal);
     font-weight: 700;
 }
 
-.gutter {
-    display: flex;
-    flex: none;
-    align-self: stretch;
+.row-turn .text {
+    font-weight: 600;
 }
 
-.lane {
-    width: 28px;
-    border-left: 2px solid;
-    position: relative;
-    display: flex;
-    align-items: center;
-}
-
-.glyph {
-    margin-left: 4px;
-    font-weight: 700;
-}
-
-.row-turn .glyph {
-    font-size: 16px;
-}
-
-.row-gap .lane:last-child {
-    border-left-style: dashed;
-}
-
-.row-compaction {
-    border-top: 2px double var(--muted);
-    border-bottom: 2px double var(--muted);
+.row-compaction .label::after {
+    content: "";
+    flex: 1;
+    border-top: 1px dashed var(--line);
 }
 
 .label {
@@ -208,9 +252,9 @@ pre,
     overflow: hidden;
     text-overflow: ellipsis;
 }
-
+/* Tool Call은 요청한 LLM Call 아래에 매달리므로 글도 조금 들여 씁니다. */
 .row-tool_call .label {
-    padding-left: 12px;
+    padding-left: 10px;
 }
 
 .name {
@@ -221,6 +265,7 @@ pre,
     color: var(--muted);
     margin-left: auto;
     padding-right: 8px;
+    font-variant-numeric: tabular-nums;
 }
 
 .status {
@@ -258,6 +303,12 @@ pre,
     justify-content: flex-end;
     align-items: center;
     font-size: 12px;
+    font-variant-numeric: tabular-nums;
+}
+
+.tokens .total {
+    min-width: 58px;
+    text-align: right;
 }
 
 .bar-track {
