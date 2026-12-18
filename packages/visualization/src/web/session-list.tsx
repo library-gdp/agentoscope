@@ -6,6 +6,7 @@ import { listSessions } from "./api";
 import { ErrorMessage } from "./errors";
 import { formatTime, formatUsage } from "./format";
 import { sessionHash } from "./routes";
+import { ThemeToggle } from "./theme";
 
 const PAGE_SIZE = 50;
 
@@ -74,6 +75,7 @@ export function SessionList() {
                     <button type="submit">Apply</button>
                 </form>
                 <span class="hint">Sorted by start time</span>
+                <ThemeToggle />
             </header>
             {error !== undefined && <ErrorMessage error={error} />}
             <ul class="sessions">

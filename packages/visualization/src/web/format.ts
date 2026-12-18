@@ -79,12 +79,13 @@ export function preview(text: string, length: number): string {
     return length > head.length ? `${head}… (${formatSize(length)})` : head;
 }
 
-/** 에이전트 id마다 정해 둔 Lane 색입니다. */
-const LANE_COLORS = ["#2a6fdb", "#d9480f", "#2b8a3e", "#ae3ec9", "#e67700", "#0c8599", "#c2255c"];
+/** Lane 색의 수입니다. 값은 styles.css의 `--lane-0`부터 `--lane-6`까지이며 테마마다 다릅니다. */
+const LANE_COLOR_COUNT = 7;
 
+/** Agent의 Lane 색입니다. Main Agent는 언제나 첫 색이고, Subagent는 Agent ID로 고릅니다. */
 export function laneColor(agentId: string, isMain: boolean): string {
-    if (isMain) return LANE_COLORS[0] as string;
+    if (isMain) return "var(--lane-0)";
     let hash = 0;
     for (const char of agentId) hash = (hash * 31 + (char.codePointAt(0) ?? 0)) >>> 0;
-    return LANE_COLORS[1 + (hash % (LANE_COLORS.length - 1))] as string;
+    return `var(--lane-${1 + (hash % (LANE_COLOR_COUNT - 1))})`;
 }

@@ -1,15 +1,49 @@
+/*
+ * 색은 light-dark()로 라이트와 다크 값을 함께 적습니다. 어느 쪽을 쓸지는 color-scheme이 정하며,
+ * 기본값 `light dark`는 운영체제의 설정(prefers-color-scheme)을 따릅니다.
+ * 테마 토글은 :root의 data-theme으로 color-scheme을 한쪽에 고정합니다(web/theme.tsx).
+ */
 :root {
-    --fg: #1d2129;
-    --muted: #6b7280;
-    --bg: #ffffff;
-    --panel: #f6f7f9;
-    --line: #e2e5ea;
-    --signal: #c92a2a;
-    --select: #e7f0ff;
+    color-scheme: light dark;
+
+    --fg: light-dark(#1d2129, #e6e8eb);
+    --muted: light-dark(#6b7280, #9aa3af);
+    --bg: light-dark(#ffffff, #14161a);
+    --panel: light-dark(#f6f7f9, #1e2127);
+    --line: light-dark(#e2e5ea, #2e333c);
+    --signal: light-dark(#c92a2a, #ff6b6b);
+    --select: light-dark(#e7f0ff, #1f3355);
+    --accent: light-dark(#2a6fdb, #74a8ff);
+    --ok: light-dark(#2b8a3e, #51cf66);
+    --warn: light-dark(#e67700, #ffa94d);
+    --tooltip-bg: light-dark(#1d2129, #343a46);
+    --tooltip-fg: light-dark(#ffffff, #f3f4f6);
+    --bar-input: light-dark(#2a6fdb, #4c8dff);
+    --bar-cache-read: light-dark(#91a7ff, #8ba3ff);
+    --bar-cache-write: light-dark(#e599f7, #d99ff0);
+
+    /* Lane 색입니다. Agent마다 어느 색을 쓸지는 web/format.ts의 laneColor가 정합니다. */
+    --lane-0: light-dark(#2a6fdb, #74a8ff);
+    --lane-1: light-dark(#d9480f, #ff8f5c);
+    --lane-2: light-dark(#2b8a3e, #51cf66);
+    --lane-3: light-dark(#ae3ec9, #da77f2);
+    --lane-4: light-dark(#e67700, #ffa94d);
+    --lane-5: light-dark(#0c8599, #3bc9db);
+    --lane-6: light-dark(#c2255c, #f783ac);
+
     font-family: system-ui, sans-serif;
     font-size: 14px;
     color: var(--fg);
     background: var(--bg);
+}
+
+/* 테마 토글로 고른 테마입니다. 고르지 않았으면 data-theme이 없고 운영체제 설정을 따릅니다. */
+:root[data-theme="light"] {
+    color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+    color-scheme: dark;
 }
 
 body {
@@ -60,6 +94,28 @@ pre,
 
 .empty {
     color: var(--muted);
+}
+
+/* 테마 토글입니다(web/theme.tsx). */
+
+.theme-toggle {
+    margin-left: auto;
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+    flex: none;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--bg);
+    color: inherit;
+    font: inherit;
+    font-size: 12px;
+    padding: 2px 8px;
+    cursor: pointer;
+}
+
+.theme-toggle:hover {
+    background: var(--panel);
 }
 
 /* Session 목록 */
@@ -128,6 +184,12 @@ pre,
     margin-bottom: 8px;
 }
 
+.header-top {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+}
+
 .graph {
     display: flex;
     flex-direction: column;
@@ -154,7 +216,7 @@ pre,
 }
 
 .row:focus-visible {
-    outline: 2px solid #2a6fdb;
+    outline: 2px solid var(--accent);
 }
 
 .row.signal .glyph::after {
@@ -231,7 +293,7 @@ pre,
 }
 
 .status-completed {
-    color: #2b8a3e;
+    color: var(--ok);
 }
 
 .status-interrupted,
@@ -240,7 +302,7 @@ pre,
 }
 
 .status-in_progress {
-    color: #e67700;
+    color: var(--warn);
 }
 
 .toggle {
@@ -265,15 +327,15 @@ pre,
 }
 
 .bar-input {
-    fill: #2a6fdb;
+    fill: var(--bar-input);
 }
 
 .bar-cache-read {
-    fill: #91a7ff;
+    fill: var(--bar-cache-read);
 }
 
 .bar-cache-write {
-    fill: #e599f7;
+    fill: var(--bar-cache-write);
 }
 
 .agents ul {
@@ -304,8 +366,8 @@ pre,
     z-index: 10;
     max-width: 480px;
     padding: 6px 8px;
-    background: #1d2129;
-    color: #fff;
+    background: var(--tooltip-bg);
+    color: var(--tooltip-fg);
     border-radius: 4px;
     font-size: 12px;
     white-space: pre-wrap;
@@ -370,7 +432,7 @@ pre,
 .link {
     border: none;
     background: none;
-    color: #2a6fdb;
+    color: var(--accent);
     cursor: pointer;
     padding: 0;
     font: inherit;
