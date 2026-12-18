@@ -289,6 +289,20 @@ describe("ingest and derive", () => {
             ["agent.parent_id", "main", "other"],
         ]);
     });
+
+    test("replaces the session title with the one received last", async () => {
+        const { server, logs } = await start();
+        await server.receive(unit("u1", 0, [user("u1", 0)]));
+        expect(server.query.getSession(SESSION)?.title).toBeUndefined();
+        await server.receive(unit("u1", 1, [final("a1", 1)], { title: "New session" }));
+        await server.receive(unit("u2", 0, [user("u2", 2)], { title: "Fix the login test" }));
+        await server.receive(unit("u2", 1, [final("a2", 3)]));
+        expect(server.query.getSession(SESSION)?.title).toBe("Fix the login test");
+        expect(server.query.listSessions({ limit: 10, offset: 0 })[0]?.title).toBe(
+            "Fix the login test",
+        );
+        expect(logs.filter((log: Log) => log.level === "warn")).toEqual([]);
+    });
 });
 
 describe("turn status", () => {

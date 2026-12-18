@@ -173,9 +173,14 @@ export function createCollector(options: CollectorOptions): Collector {
              WHERE aggregate_id = ? AND seq > ? AND seq <= ?
              ORDER BY seq LIMIT ?`,
         );
+        const readTitle = connection.query<{ title: string | null }, [string]>(
+            "SELECT title FROM session WHERE id = ?",
+        );
         const convertDeps = deps(connection, aggregate);
         for (;;) {
             const rows = read.all(aggregate, session.seq, upTo, batchSize);
+            // 제목은 바뀌므로 캐시하지 않고, 읽은 만큼 넘길 때마다 Main Agent session의 지금 제목을 읽습니다.
+            const title = rows.length === 0 ? null : readTitle.get(identity.sessionId)?.title;
             for (const row of rows) {
                 if (options.stopping()) return;
                 const conversion = convert(row, session, convertDeps);
@@ -184,6 +189,7 @@ export function createCollector(options: CollectorOptions): Collector {
                         session: {
                             id: identity.sessionId,
                             ...(identity.cwd === undefined ? {} : { cwd: identity.cwd }),
+                            ...(title ? { title } : {}),
                         },
                         agent: {
                             id: aggregate,

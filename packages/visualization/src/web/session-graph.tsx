@@ -297,12 +297,13 @@ export function SessionGraph({ session }: { readonly session: SessionRef }) {
         <main class={`graph-page ${selection === undefined ? "" : "with-detail"}`}>
             <header class="graph-header">
                 <a href="#/">&lt; Sessions</a>
-                <h1>
-                    {firstPrompt === undefined
-                        ? main === undefined
-                            ? "Main Agent not recorded"
-                            : detail.sessionId
-                        : preview(firstPrompt.promptPreview, firstPrompt.promptLength)}
+                <h1 title={`Session ID: ${detail.sessionId}`}>
+                    {detail.title ??
+                        (firstPrompt === undefined
+                            ? main === undefined
+                                ? "Main Agent not recorded"
+                                : detail.sessionId
+                            : preview(firstPrompt.promptPreview, firstPrompt.promptLength))}
                 </h1>
                 <div class="session-meta">
                     <span class="agent-kind">{detail.agentKind}</span>

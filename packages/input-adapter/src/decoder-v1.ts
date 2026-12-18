@@ -38,6 +38,7 @@ const transportUnit = v.looseObject({
     session: v.looseObject({
         id: nonEmptyString,
         cwd: v.optional(v.string()),
+        title: v.optional(v.string()),
     }),
     agent: v.looseObject({
         id: nonEmptyString,
@@ -213,6 +214,8 @@ export function decodeV1(value: Readonly<Record<string, unknown>>): DecodeResult
         session: {
             id: unit.session.id,
             ...(unit.session.cwd === undefined ? {} : { cwd: unit.session.cwd }),
+            // 빈 제목은 제목이 없는 것으로 봅니다.
+            ...(unit.session.title ? { title: unit.session.title } : {}),
         },
         agent: {
             id: unit.agent.id,

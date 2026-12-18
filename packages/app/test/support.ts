@@ -86,6 +86,7 @@ export interface UnitOptions {
     readonly agentId?: string;
     readonly parentId?: string;
     readonly cwd?: string;
+    readonly title?: string;
     readonly host?: string;
     readonly transportUnitId?: string;
 }
@@ -111,6 +112,7 @@ export function unit(
         session: {
             id: options.sessionId ?? "s1",
             ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
+            ...(options.title === undefined ? {} : { title: options.title }),
         },
         agent: {
             id: options.agentId ?? "main",

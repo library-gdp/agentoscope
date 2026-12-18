@@ -75,7 +75,7 @@ function usageSum(where: string): string {
 }
 
 const SESSION_SELECT = `SELECT s.pk AS pk, s.agent_kind AS agent_kind, s.session_id AS session_id,
-    s.cwd AS cwd, s.host AS host,
+    s.title AS title, s.cwd AS cwd, s.host AS host,
     (SELECT MIN(i.received_at_us) FROM ingest i WHERE i.session_pk = s.pk) AS first_received_at_us
   FROM session s`;
 
@@ -83,10 +83,11 @@ const SQL = {
     // 쓰기
     insertSession: `INSERT INTO session (agent_kind, session_id) VALUES ($agent_kind, $session_id)
         ON CONFLICT (agent_kind, session_id) DO NOTHING`,
-    selectSessionRecord: `SELECT pk, cwd, host FROM session
+    selectSessionRecord: `SELECT pk, title, cwd, host FROM session
         WHERE agent_kind = $agent_kind AND session_id = $session_id`,
     fillSessionCwd: "UPDATE session SET cwd = $value WHERE pk = $pk AND cwd IS NULL",
     fillSessionHost: "UPDATE session SET host = $value WHERE pk = $pk AND host IS NULL",
+    setSessionTitle: "UPDATE session SET title = $value WHERE pk = $pk",
     insertAgent: `INSERT INTO agent (session_pk, agent_id) VALUES ($session_pk, $agent_id)
         ON CONFLICT (session_pk, agent_id) DO NOTHING`,
     selectAgentRecord: `SELECT pk, parent_agent_id FROM agent
@@ -291,6 +292,7 @@ interface SessionRow {
     readonly pk: number;
     readonly agent_kind: string;
     readonly session_id: string;
+    readonly title: string | null;
     readonly cwd: string | null;
     readonly host: string | null;
     readonly first_received_at_us: number;
@@ -397,7 +399,7 @@ function toStoredSession(row: SessionRow): StoredSession {
         agentKind: row.agent_kind,
         sessionId: row.session_id,
         firstReceivedAtUs: row.first_received_at_us,
-        ...present({ cwd: row.cwd, host: row.host }),
+        ...present({ title: row.title, cwd: row.cwd, host: row.host }),
     };
 }
 
@@ -846,12 +848,20 @@ export class SqliteRepository implements Repository {
                 run(SQL.insertSession, params);
                 const row = db
                     .query<
-                        { pk: number; cwd: string | null; host: string | null },
+                        {
+                            pk: number;
+                            title: string | null;
+                            cwd: string | null;
+                            host: string | null;
+                        },
                         Record<string, string>
                     >(SQL.selectSessionRecord)
                     .get(params);
                 if (row === null) throw new Error("session was not stored");
-                return { pk: row.pk, ...present({ cwd: row.cwd, host: row.host }) };
+                return {
+                    pk: row.pk,
+                    ...present({ title: row.title, cwd: row.cwd, host: row.host }),
+                };
             },
             fillSession(sessionPk, fields) {
                 if (fields.cwd !== undefined) {
@@ -860,6 +870,9 @@ export class SqliteRepository implements Repository {
                 if (fields.host !== undefined) {
                     run(SQL.fillSessionHost, { pk: sessionPk, value: fields.host });
                 }
+            },
+            setSessionTitle(sessionPk, title) {
+                run(SQL.setSessionTitle, { pk: sessionPk, value: title });
             },
             ensureAgent(sessionPk: number, agentId: string): AgentRecord {
                 const params = { session_pk: sessionPk, agent_id: agentId };

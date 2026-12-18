@@ -63,6 +63,8 @@ export interface IngestRequest {
     readonly session: {
         readonly id: string;
         readonly cwd?: string;
+        /** 비어 있지 않은 Session 제목입니다. */
+        readonly title?: string;
     };
     readonly agent: {
         readonly id: string;
@@ -106,6 +108,8 @@ export interface SessionFilter {
 }
 
 export interface SessionSummary extends SessionRef {
+    /** 에이전트가 기록한 Session 제목 가운데 가장 나중에 받은 것입니다. */
+    readonly title?: string;
     readonly cwd?: string;
     readonly host?: string;
     /** 모든 Agent의 started_at 가운데 가장 이른 시각입니다. Turn이 없으면 비웁니다. */
