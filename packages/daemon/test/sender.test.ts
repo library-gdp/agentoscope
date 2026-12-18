@@ -97,18 +97,21 @@ describe("sender", () => {
             logger: recordingLogger(logs),
             newId: idCounter(),
         });
-        sender.enqueue(SOURCE, pluginUnit("t1"));
-        sender.enqueue(SOURCE, pluginUnit("t2"));
+        const first = sender.enqueue(SOURCE, pluginUnit("t1"));
+        const second = sender.enqueue(SOURCE, pluginUnit("t2"));
         await until(() => calls === 5);
         await until(() => sender.pending === 0);
 
+        // 재시도를 다 쓰고 보내지 못한 것은 abandoned입니다. Plugin은 그 구간을 확정하지 않습니다.
+        expect(await first).toBe("abandoned");
+        expect(await second).toBe("accepted");
         expect(ids).toEqual(["tu-1", "tu-2", "tu-3", "tu-4", "tu-5"]);
         expect(logs.map((log) => [log.level, log.message])).toEqual([
             ["warn", "transport failed"],
             ["warn", "transport unit rejected"],
             ["warn", "ack timed out"],
             ["warn", "ack does not answer the transport unit"],
-            ["error", "dropped a transport unit after all retries failed"],
+            ["error", "could not send a transport unit after all retries"],
         ]);
         expect(logs[4]?.details).toMatchObject({ turnId: "t1", attempts: 4 });
         await sender.close(100);
@@ -127,10 +130,12 @@ describe("sender", () => {
             retry: RETRY,
             logger: recordingLogger(logs),
         });
-        sender.enqueue(SOURCE, pluginUnit("bad"));
-        sender.enqueue(SOURCE, pluginUnit("good"));
+        const bad = sender.enqueue(SOURCE, pluginUnit("bad"));
+        const good = sender.enqueue(SOURCE, pluginUnit("good"));
         await until(() => turns.length === 2);
         expect(turns).toEqual(["bad", "good"]);
+        expect(await bad).toBe("rejected");
+        expect(await good).toBe("accepted");
         expect(logs.map((log) => [log.level, log.message, log.details?.code])).toEqual([
             [
                 "error",
@@ -156,18 +161,25 @@ describe("sender", () => {
             retry: RETRY,
             logger: recordingLogger(logs),
         });
-        sender.enqueue(SOURCE, pluginUnit("fast"));
+        const fast = sender.enqueue(SOURCE, pluginUnit("fast"));
         await until(() => sent.length === 1);
-        sender.enqueue(SOURCE, pluginUnit("slow"));
-        sender.enqueue(SOURCE, pluginUnit("never"));
+        const slow = sender.enqueue(SOURCE, pluginUnit("slow"));
+        const never = sender.enqueue(SOURCE, pluginUnit("never"));
         await sender.close(30);
         release();
-        sender.enqueue(SOURCE, pluginUnit("late"));
+        const late = sender.enqueue(SOURCE, pluginUnit("late"));
         await Bun.sleep(10);
 
         expect(sent).toEqual(["fast", "slow"]);
+        // 보내지 못한 것과 종료 뒤의 것은 abandoned입니다. 이미 Ack를 받은 것만 accepted입니다.
+        expect([await fast, await slow, await never, await late]).toEqual([
+            "accepted",
+            "accepted",
+            "abandoned",
+            "abandoned",
+        ]);
         expect(logs.map((log) => log.message)).toEqual([
-            "dropped transport units that were not sent before the daemon stopped",
+            "left transport units unsent before the daemon stopped; the plugin will submit them again",
             "ignored a transport unit submitted after the daemon stopped",
         ]);
     });

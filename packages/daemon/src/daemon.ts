@@ -102,8 +102,8 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
                 await privateDirectory(stateDirectory);
                 const context: PluginContext = {
                     submit(unit) {
-                        if (stopped.value) return;
-                        sender.enqueue(source, unit);
+                        if (stopped.value) return Promise.resolve("abandoned");
+                        return sender.enqueue(source, unit);
                     },
                     logger: pluginLogger,
                     stateDirectory,

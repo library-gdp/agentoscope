@@ -35,6 +35,11 @@ export interface AssistantMessageEvent extends SessionLogEventBase {
     readonly model?: string;
     readonly content: readonly ContentBlock[];
     readonly stop_reason?: StopReason;
+    /**
+     * Plugin이 에이전트의 끝 표시 없이 닫은 step입니다(에이전트 프로세스가 응답 도중 끝나 step-finish가 없음).
+     * 최종 응답이 아니므로 Turn을 completed로 만들지 않습니다. 있으면 `true`입니다.
+     */
+    readonly unfinished?: true;
     readonly error?: LlmCallError;
     /** 1 이상의 정수입니다. */
     readonly attempt?: number;

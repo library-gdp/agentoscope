@@ -57,7 +57,7 @@ export function writePlugin(directory: string, name: string, source: string): vo
  */
 export function testPluginSource(agent: string, options: { failStart?: boolean } = {}): string {
     return `
-export const apiVersion = 1;
+export const apiVersion = 2;
 export function register(registry) {
     registry.register({
         agent: ${JSON.stringify(agent)},

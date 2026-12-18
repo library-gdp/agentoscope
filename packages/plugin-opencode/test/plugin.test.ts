@@ -7,6 +7,7 @@ import {
     type Plugin,
     type PluginContext,
     type PluginTransportUnit,
+    type SubmitResult,
 } from "@agentoscope/plugin-api";
 import packageJson from "../package.json" with { type: "json" };
 import { resolveDbPath } from "../src/config";
@@ -22,9 +23,21 @@ afterEach(async () => {
     cleanUp();
 });
 
-function context(units: PluginTransportUnit[], logs: Log[], stateDirectory: string): PluginContext {
+function context(
+    units: PluginTransportUnit[],
+    logs: Log[],
+    stateDirectory: string,
+    answer: () => Promise<SubmitResult> = () => Promise.resolve("accepted"),
+): PluginContext {
     mkdirSync(stateDirectory, { recursive: true });
-    return { submit: (unit) => units.push(unit), logger: recordingLogger(logs), stateDirectory };
+    return {
+        submit: (unit) => {
+            units.push(unit);
+            return answer();
+        },
+        logger: recordingLogger(logs),
+        stateDirectory,
+    };
 }
 
 async function waitFor(condition: () => boolean, timeoutMs = 5000): Promise<void> {
@@ -168,6 +181,33 @@ describe("OpenCode plugin trigger", () => {
         opencode.user("ses_main", "msg_u2", "two");
         await Bun.sleep(150);
         expect(units).toHaveLength(1);
+        opencode.close();
+    });
+
+    test("sends the events again after a restart when the daemon dropped them", async () => {
+        const directory = temporaryDirectory();
+        const dbPath = join(directory, "opencode.db");
+        const opencode = new FakeOpenCode(dbPath);
+        opencode.session("ses_main");
+        const one = opencode.user("ses_main", "msg_u1", "one");
+        const two = opencode.user("ses_main", "msg_u2", "two");
+        const stateDirectory = join(directory, "state");
+        const options = { env: { AGENTOSCOPE_OPENCODE_DB: dbPath }, rescanIntervalMs: 20 };
+
+        // Daemon이 재시도를 다 쓰고 버린 경우입니다. 수집 위치를 확정하지 않으므로 계속 다시 넘깁니다.
+        const dropped: PluginTransportUnit[] = [];
+        const first = createOpenCodePlugin(options);
+        await first.start(context(dropped, [], stateDirectory, () => Promise.resolve("abandoned")));
+        await waitFor(() => dropped.length >= 2);
+        await first.stop();
+
+        // 다시 시작하면 확정되지 않은 구간부터 다시 읽어 모두 보냅니다.
+        const delivered: PluginTransportUnit[] = [];
+        const second = createOpenCodePlugin(options);
+        running.push(second);
+        await second.start(context(delivered, [], stateDirectory));
+        await waitFor(() => new Set(delivered.map((unit) => unit.turn.id)).size === 2);
+        expect(new Set(delivered.map((unit) => unit.turn.id))).toEqual(new Set([one, two]));
         opencode.close();
     });
 });

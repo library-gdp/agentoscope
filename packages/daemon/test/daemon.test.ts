@@ -66,7 +66,7 @@ describe("plugin loading", () => {
         );
         writePlugin(directory, "e-broken.js", "this is not javascript (");
         writePlugin(directory, "f-invalid.js", testPluginSource("Bad_Name"));
-        writePlugin(directory, "g-no-register.js", "export const apiVersion = 1;");
+        writePlugin(directory, "g-no-register.js", "export const apiVersion = 2;");
         writePlugin(directory, "notes.txt", "not a plugin");
         const logs: Log[] = [];
 
@@ -89,7 +89,7 @@ describe("plugin loading", () => {
         const logs: Log[] = [];
         registerModule(
             {
-                apiVersion: 1,
+                apiVersion: 2,
                 register(registry: PluginRegistry) {
                     saved = registry;
                     registry.register(fakePlugin("opencode"));
