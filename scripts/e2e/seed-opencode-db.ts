@@ -115,7 +115,7 @@ export function seed(path: string): void {
     }
 }
 
-/** Turn 셋, Tool Call, Subagent, 실패한 Tool Call이 있는 Session입니다. */
+/** Turn 여섯, Tool Call, Subagent(하나, 그리고 한꺼번에 띄운 셋), 실패한 Tool Call, Compaction, 중단된 Turn이 있는 Session입니다. */
 function seedMainSession(opencode: FakeOpenCode): void {
     const s = "ses_e2e_main";
     opencode.session(s, { directory: "/work/todo-app" });
@@ -259,6 +259,123 @@ function seedMainSession(opencode: FakeOpenCode): void {
         { input: 6600, output: 40, cacheRead: 6400 },
         { text: "The linter reports no problems." },
     );
+
+    // Turn 4: 작업 도중 자동 compaction이 일어나 앞의 내용이 요약으로 바뀝니다.
+    opencode.user(s, "msg_e2e_u4", "Rename `title` to `label` in the Todo type.");
+    llmCall(
+        opencode,
+        s,
+        "msg_e2e_a9",
+        "msg_e2e_u4",
+        { input: 42000, output: 210, cacheRead: 38000 },
+        {
+            tools: [
+                {
+                    part: "prt_e2e_grep2",
+                    call: "call_e2e_grep2",
+                    tool: "grep",
+                    input: { pattern: "title", path: "/work/todo-app/src" },
+                    output: "src/todo.ts:3\nsrc/store.ts:14\nsrc/api.ts:31",
+                },
+            ],
+        },
+    );
+    opencode.userMessage(s, "msg_e2e_compact");
+    opencode.part(s, {
+        id: "prt_e2e_compact",
+        messageID: "msg_e2e_compact",
+        type: "compaction",
+        auto: true,
+    });
+    opencode.assistant(s, "msg_e2e_summary", "msg_e2e_compact", {
+        summary: true,
+        mode: "compaction",
+    });
+    opencode.stepStart(s, "msg_e2e_summary");
+    opencode.text(
+        s,
+        "msg_e2e_summary",
+        "prt_e2e_summary",
+        "So far: added `done` to Todo, found every place that creates one, and ran the linter.",
+    );
+    opencode.stepFinish(s, "msg_e2e_summary", "stop", {
+        total: 9800,
+        input: 9000,
+        output: 800,
+        reasoning: 0,
+        cache: { read: 0, write: 0 },
+    });
+    opencode.user(s, "msg_e2e_continue", "Continue if you have next steps", { synthetic: true });
+    llmCall(
+        opencode,
+        s,
+        "msg_e2e_a10",
+        "msg_e2e_continue",
+        { input: 9600, output: 120, cacheRead: 9000 },
+        { text: "Renamed `title` to `label` in `src/todo.ts`." },
+    );
+
+    // Turn 5: 한 LLM Call이 task Tool Call 셋으로 Subagent 셋을 한꺼번에 띄웁니다.
+    opencode.user(s, "msg_e2e_u6", "Explore the repo with three subagents and summarize.");
+    const explore = (directory: string, answer: string): ToolCall => ({
+        part: `prt_e2e_task_${directory}`,
+        call: `call_e2e_task_${directory}`,
+        tool: "task",
+        input: {
+            description: `Explore the ${directory} directory`,
+            prompt: `Describe what the ${directory} directory does.`,
+            subagent_type: "explore",
+        },
+        output: `<task id="ses_e2e_${directory}" state="completed">\n<task_result>\n${answer}\n</task_result>\n</task>`,
+        metadata: { parentSessionId: s, sessionId: `ses_e2e_${directory}` },
+    });
+    llmCall(
+        opencode,
+        s,
+        "msg_e2e_a12",
+        "msg_e2e_u6",
+        { input: 19000, output: 260, cacheRead: 18000 },
+        {
+            tools: [
+                explore("docs", "docs/ holds the design documents."),
+                explore("src", "src/ holds the Todo store and API."),
+                explore("tests", "tests/ holds 12 unit tests."),
+            ],
+            // 셋이 함께 일하므로 Subagent의 기록이 서로 엇갈려 남습니다.
+            whileToolsRun: () =>
+                interleave([
+                    explorerSteps(opencode, "docs", "docs/ holds the design documents."),
+                    explorerSteps(opencode, "src", "src/ holds the Todo store and API."),
+                    explorerSteps(opencode, "tests", "tests/ holds 12 unit tests."),
+                ]),
+        },
+    );
+    llmCall(
+        opencode,
+        s,
+        "msg_e2e_a13",
+        "msg_e2e_u6",
+        { input: 21000, output: 180, cacheRead: 19000 },
+        { text: "docs/ is the design, src/ is the Todo store and API, tests/ has 12 unit tests." },
+    );
+
+    // Turn 6: 사용자가 Tool Call이 끝나기 전에 Turn을 중단합니다.
+    opencode.user(s, "msg_e2e_u5", "Run the whole test suite.");
+    opencode.assistant(s, "msg_e2e_a11", "msg_e2e_u5");
+    opencode.stepStart(s, "msg_e2e_a11");
+    opencode.text(s, "msg_e2e_a11", "prt_e2e_a11_text", "Running the full suite now.");
+    opencode.tool(s, "msg_e2e_a11", {
+        part: "prt_e2e_bash4",
+        call: "call_e2e_bash4",
+        tool: "bash",
+        input: { command: "bun test --coverage", description: "Run the whole test suite" },
+        error: "Tool execution aborted",
+        metadata: { interrupted: true },
+    });
+    opencode.fail(s, "msg_e2e_a11", "msg_e2e_u5", {
+        name: "MessageAbortedError",
+        data: { message: "aborted" },
+    });
 }
 
 /** ses_e2e_main의 task Tool Call이 띄운 Subagent입니다. */
@@ -292,6 +409,64 @@ function seedSubagent(opencode: FakeOpenCode): void {
         { input: 1900, output: 30 },
         { text: "src/store.ts:14 and src/api.ts:31" },
     );
+}
+
+/**
+ * ses_e2e_main이 한 LLM Call로 함께 띄운 Subagent 하나의 기록을 단계로 나눠 돌려줍니다.
+ * 셋이 동시에 일하므로 단계를 번갈아 실행해 기록이 서로 엇갈리게 합니다.
+ */
+function explorerSteps(
+    opencode: FakeOpenCode,
+    directory: string,
+    answer: string,
+): readonly (() => void)[] {
+    const s = `ses_e2e_${directory}`;
+    return [
+        () => {
+            opencode.session(s, { parent: "ses_e2e_main", directory: "/work/todo-app" });
+            opencode.user(
+                s,
+                `msg_e2e_${directory}1`,
+                `Describe what the ${directory} directory does.`,
+            );
+        },
+        () =>
+            llmCall(
+                opencode,
+                s,
+                `msg_e2e_${directory}2`,
+                `msg_e2e_${directory}1`,
+                { input: 2400, output: 70 },
+                {
+                    tools: [
+                        {
+                            part: `prt_e2e_list_${directory}`,
+                            call: `call_e2e_list_${directory}`,
+                            tool: "list",
+                            input: { path: `/work/todo-app/${directory}` },
+                            output: answer,
+                        },
+                    ],
+                },
+            ),
+        () =>
+            llmCall(
+                opencode,
+                s,
+                `msg_e2e_${directory}3`,
+                `msg_e2e_${directory}1`,
+                { input: 2600, output: 40 },
+                { text: answer },
+            ),
+    ];
+}
+
+/** 여러 Subagent의 단계를 번갈아 실행합니다. 함께 일한 Subagent의 기록이 엇갈려 남습니다. */
+function interleave(steps: readonly (readonly (() => void)[])[]): void {
+    const longest = steps.reduce((max, list) => Math.max(max, list.length), 0);
+    for (let index = 0; index < longest; index += 1) {
+        for (const list of steps) list[index]?.();
+    }
 }
 
 /** 다른 작업 디렉터리의 짧은 Session입니다. Session 목록의 거르기를 확인할 때 씁니다. */

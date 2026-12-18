@@ -82,7 +82,28 @@ export function preview(text: string, length: number): string {
 /** Lane 색의 수입니다. 값은 styles.css의 `--lane-0`부터 `--lane-6`까지이며 테마마다 다릅니다. */
 const LANE_COLOR_COUNT = 7;
 
-/** Agent의 Lane 색입니다. Main Agent는 언제나 첫 색이고, Subagent는 Agent ID로 고릅니다. */
+/**
+ * Session 안 Agent마다 Lane 색을 정합니다. Main Agent는 언제나 첫 색을, Subagent는 나온 차례대로
+ * 나머지 색을 돌아가며 씁니다. 함께 띄운 Subagent는 Lane이 나란히 놓이므로 색이 서로 달라야 합니다.
+ * 같은 Agent는 Lane의 자리가 달라져도 색이 같습니다.
+ */
+export function laneColors(
+    agents: readonly { readonly agentId: string; readonly parentId?: string }[],
+): ReadonlyMap<string, string> {
+    const colors = new Map<string, string>();
+    let next = 0;
+    for (const agent of agents) {
+        if (agent.parentId === undefined) {
+            colors.set(agent.agentId, "var(--lane-0)");
+            continue;
+        }
+        colors.set(agent.agentId, `var(--lane-${1 + (next % (LANE_COLOR_COUNT - 1))})`);
+        next += 1;
+    }
+    return colors;
+}
+
+/** 기록에 없는 Agent의 Lane 색입니다. Main Agent는 언제나 첫 색이고, 나머지는 Agent ID로 고릅니다. */
 export function laneColor(agentId: string, isMain: boolean): string {
     if (isMain) return "var(--lane-0)";
     let hash = 0;
