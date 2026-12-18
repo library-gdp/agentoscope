@@ -79,11 +79,32 @@ export function preview(text: string, length: number): string {
     return length > head.length ? `${head}… (${formatSize(length)})` : head;
 }
 
-/** 에이전트 id마다 정해 둔 Lane 색입니다. */
-const LANE_COLORS = ["#2a6fdb", "#d9480f", "#2b8a3e", "#ae3ec9", "#e67700", "#0c8599", "#c2255c"];
+/** Lane 색입니다. 첫 색이 Main Agent의 것이고, 나머지를 Subagent가 차례로 씁니다. */
+const LANE_COLORS = ["#2a6fdb", "#d9480f", "#2b8a3e", "#ae3ec9", "#0c8599", "#e67700", "#c2255c"];
 
-export function laneColor(agentId: string, isMain: boolean): string {
-    if (isMain) return LANE_COLORS[0] as string;
+/**
+ * Session 안 Agent마다 Lane 색을 정합니다. Main Agent는 첫 색을, Subagent는 나온 차례대로
+ * 나머지 색을 돌아가며 씁니다. 함께 띄운 Subagent는 Lane이 나란히 놓이므로 색이 서로 달라야 합니다.
+ * 같은 Agent는 Lane의 자리가 달라져도 색이 같습니다.
+ */
+export function laneColors(
+    agents: readonly { readonly agentId: string; readonly parentId?: string }[],
+): ReadonlyMap<string, string> {
+    const colors = new Map<string, string>();
+    let next = 0;
+    for (const agent of agents) {
+        if (agent.parentId === undefined) {
+            colors.set(agent.agentId, LANE_COLORS[0] as string);
+            continue;
+        }
+        colors.set(agent.agentId, LANE_COLORS[1 + (next % (LANE_COLORS.length - 1))] as string);
+        next += 1;
+    }
+    return colors;
+}
+
+/** 기록에 없는 Agent의 Lane 색입니다. 에이전트 id로 정합니다. */
+export function laneColor(agentId: string): string {
     let hash = 0;
     for (const char of agentId) hash = (hash * 31 + (char.codePointAt(0) ?? 0)) >>> 0;
     return LANE_COLORS[1 + (hash % (LANE_COLORS.length - 1))] as string;

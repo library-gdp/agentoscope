@@ -29,6 +29,7 @@ import {
     formatTime,
     formatUsage,
     laneColor,
+    laneColors,
     preview,
 } from "./format";
 import { buildRails, RailCell, type RailRow } from "./session-rail";
@@ -39,6 +40,8 @@ interface RowBase {
     readonly key: string;
     /** 이 행이 놓인 Lane과 그 바깥 Lane의 Agent ID입니다. 마지막이 이 행의 Agent입니다. */
     readonly lanes: readonly string[];
+    /** `lanes`와 같은 순서의 Lane 자리(왼쪽부터 0)입니다. 한 LLM Call이 함께 띄운 Subagent는 자리가 다릅니다. */
+    readonly columns: readonly number[];
 }
 
 type Row = RowBase &
@@ -47,8 +50,14 @@ type Row = RowBase &
         | { readonly kind: "loading"; readonly text: string }
         | { readonly kind: "llm_call"; readonly node: LlmCallNode }
         | { readonly kind: "tool_call"; readonly call: ToolCallNode; readonly last: boolean }
-        | { readonly kind: "spawn"; readonly agent: AgentSummary; readonly call: ToolCallNode }
-        | { readonly kind: "return"; readonly agentId: string }
+        | {
+              readonly kind: "spawn";
+              readonly agent: AgentSummary;
+              readonly call: ToolCallNode;
+              /** 갈라져 나가는 Subagent의 Lane 자리입니다. */
+              readonly column: number;
+          }
+        | { readonly kind: "return"; readonly agentId: string; readonly column: number }
         | { readonly kind: "compaction"; readonly node: CompactionNode }
         | { readonly kind: "interrupt"; readonly node: InterruptNode }
         | { readonly kind: "gap"; readonly node: GapNode }
@@ -157,19 +166,23 @@ export function SessionGraph({ session }: { readonly session: SessionRef }) {
         const lane = (
             agentId: string,
             outer: readonly string[],
+            outerColumns: readonly number[],
+            column: number,
             list: readonly TurnSummary[] | undefined,
         ) => {
             const lanes = [...outer, agentId];
+            const columns = [...outerColumns, column];
             for (const turn of list ?? []) {
                 const key = turnKey(agentId, turn.turnId);
                 const open = expanded.has(key);
-                result.push({ key, lanes, kind: "turn", turn, expanded: open });
+                result.push({ key, lanes, columns, kind: "turn", turn, expanded: open });
                 if (!open) continue;
                 const loaded = nodes.get(key);
                 if (loaded === undefined) {
                     result.push({
                         key: `${key}/loading`,
                         lanes,
+                        columns,
                         kind: "loading",
                         text: "Loading…",
                     });
@@ -180,12 +193,17 @@ export function SessionGraph({ session }: { readonly session: SessionRef }) {
                     switch (node.kind) {
                         case "prompt":
                             break;
-                        case "llm_call":
-                            result.push({ key: nodeKey, lanes, kind: "llm_call", node });
+                        case "llm_call": {
+                            result.push({ key: nodeKey, lanes, columns, kind: "llm_call", node });
+                            // 한 LLM Call이 요청한 Tool Call은 함께 실행되므로, 그 Tool Call이 띄운
+                            // Subagent의 Lane은 서로 다른 자리에 나란히 둡니다. 다음 LLM Call이 띄운
+                            // Subagent는 끝난 Lane의 자리를 다시 씁니다.
+                            let spawned = 0;
                             node.toolCalls.forEach((call, index) => {
                                 result.push({
                                     key: `${nodeKey}/${call.ordinal}`,
                                     lanes,
+                                    columns,
                                     kind: "tool_call",
                                     call,
                                     last: index === node.toolCalls.length - 1,
@@ -196,59 +214,73 @@ export function SessionGraph({ session }: { readonly session: SessionRef }) {
                                         : agents.get(call.subagentId);
                                 // Agent 트리가 돌아 다시 같은 Agent를 만나면 그리지 않습니다.
                                 if (sub === undefined || lanes.includes(sub.agentId)) return;
+                                const subColumn = column + 1 + spawned;
+                                spawned += 1;
                                 result.push({
                                     key: `${nodeKey}/${call.ordinal}/spawn`,
                                     lanes,
+                                    columns,
                                     kind: "spawn",
                                     agent: sub,
                                     call,
+                                    column: subColumn,
                                 });
                                 lane(
                                     sub.agentId,
                                     lanes,
+                                    columns,
+                                    subColumn,
                                     spawnedTurns(turns.get(sub.agentId) ?? [], call),
                                 );
                                 result.push({
                                     key: `${nodeKey}/${call.ordinal}/return`,
                                     lanes,
+                                    columns,
                                     kind: "return",
                                     agentId: sub.agentId,
+                                    column: subColumn,
                                 });
                             });
                             break;
+                        }
                         case "compaction":
-                            result.push({ key: nodeKey, lanes, kind: "compaction", node });
+                            result.push({ key: nodeKey, lanes, columns, kind: "compaction", node });
                             break;
                         case "interrupt":
-                            result.push({ key: nodeKey, lanes, kind: "interrupt", node });
+                            result.push({ key: nodeKey, lanes, columns, kind: "interrupt", node });
                             break;
                         case "gap":
-                            result.push({ key: nodeKey, lanes, kind: "gap", node });
+                            result.push({ key: nodeKey, lanes, columns, kind: "gap", node });
                             break;
                     }
                 }
             }
         };
-        if (main !== undefined) lane(main.agentId, [], turns.get(main.agentId));
+        if (main !== undefined) lane(main.agentId, [], [], 0, turns.get(main.agentId));
         for (const agentId of shownLanes) {
             if (agentId === main?.agentId) continue;
             result.push({
                 key: `lane/${agentId}`,
                 lanes: [agentId],
+                columns: [0],
                 kind: "loading",
                 text: `Agent ${agentId}`,
             });
-            lane(agentId, [], turns.get(agentId));
+            lane(agentId, [], [], 0, turns.get(agentId));
         }
         return result;
     }, [main, agents, turns, nodes, expanded, shownLanes]);
 
     const isMain = (agentId: string) => agentId === main?.agentId;
 
+    // Agent마다 정한 Lane 색입니다. 기록에 없는 Agent는 에이전트 id로 정합니다.
+    const colors = useMemo(() => laneColors(detail?.agents ?? []), [detail]);
+    const colorOf = (agentId: string) => colors.get(agentId) ?? laneColor(agentId);
+
     // 행마다 Lane과 Node, Edge를 그릴 Rail입니다.
     const { rails, width: railWidth } = useMemo(
-        () => buildRails(rows.map(railRow), (agentId) => agentId === main?.agentId),
-        [rows, main],
+        () => buildRails(rows.map(railRow), (agentId) => colors.get(agentId) ?? laneColor(agentId)),
+        [rows, colors],
     );
 
     // Token 막대의 길이는 불러온 LLM Call 가운데 가장 큰 Context 크기를 기준으로 합니다.
@@ -367,7 +399,7 @@ export function SessionGraph({ session }: { readonly session: SessionRef }) {
                                     rail={rail}
                                     width={railWidth}
                                     signal={signal}
-                                    color={laneColor(agentId, isMain(agentId))}
+                                    color={colorOf(agentId)}
                                 />
                             )}
                             <span class="signal-mark" title={signal ? "Signal" : undefined}>
@@ -393,10 +425,7 @@ export function SessionGraph({ session }: { readonly session: SessionRef }) {
                                     <span
                                         class="lane-swatch"
                                         style={{
-                                            background: laneColor(
-                                                agent.agentId,
-                                                isMain(agent.agentId),
-                                            ),
+                                            background: colorOf(agent.agentId),
                                         }}
                                     />
                                     <span class="agent-id">{agent.agentId}</span>
@@ -477,13 +506,14 @@ function sameSelection(a: Selection, b: Selection | undefined): boolean {
 
 /** Rail이 그릴 행의 정보입니다. Spawn과 Return 행은 갈라지거나 합쳐지는 Subagent를 함께 넘깁니다. */
 function railRow(row: Row): RailRow {
+    const base = { kind: row.kind, lanes: row.lanes, columns: row.columns };
     switch (row.kind) {
         case "spawn":
-            return { kind: row.kind, lanes: row.lanes, branchAgentId: row.agent.agentId };
+            return { ...base, branchAgentId: row.agent.agentId, branchColumn: row.column };
         case "return":
-            return { kind: row.kind, lanes: row.lanes, branchAgentId: row.agentId };
+            return { ...base, branchAgentId: row.agentId, branchColumn: row.column };
         default:
-            return { kind: row.kind, lanes: row.lanes };
+            return base;
     }
 }
 

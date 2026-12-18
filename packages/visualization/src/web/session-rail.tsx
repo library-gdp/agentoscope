@@ -5,8 +5,6 @@
  * Node는 종류마다 모양이 다르고, Spawn과 Return은 Lane 사이를 잇는 곡선입니다.
  */
 
-import { laneColor } from "./format";
-
 /** Lane 사이의 가로 간격입니다. */
 export const LANE_WIDTH = 22;
 /** 행의 높이입니다. CSS의 `.row` 높이와 같아야 Lane이 행 사이에서 이어집니다. */
@@ -32,8 +30,12 @@ export interface RailRow {
     readonly kind: RailKind;
     /** 이 행이 놓인 Lane과 그 바깥 Lane의 Agent ID입니다. 마지막이 이 행의 Agent입니다. */
     readonly lanes: readonly string[];
+    /** `lanes`와 같은 순서의 Lane 자리(왼쪽부터 0)입니다. */
+    readonly columns: readonly number[];
     /** Spawn, Return 행에서 갈라지거나 합쳐지는 Subagent의 Agent ID입니다. */
     readonly branchAgentId?: string;
+    /** 그 Subagent의 Lane 자리입니다. */
+    readonly branchColumn?: number;
 }
 
 interface Segment {
@@ -64,55 +66,68 @@ export interface Rail {
     readonly nodeX: number;
 }
 
+/** 행이 지나는 Lane입니다. 자리마다 그 자리에 있는 Agent ID를 담습니다. */
+function laneStack(row: RailRow): ReadonlyMap<number, string> {
+    const stack = new Map<number, string>();
+    row.lanes.forEach((agentId, index) => {
+        const column = row.columns[index];
+        if (column !== undefined) stack.set(column, agentId);
+    });
+    // Spawn, Return 행은 갈라지거나 합쳐지는 Lane까지 지나갑니다.
+    if (row.branchAgentId !== undefined && row.branchColumn !== undefined) {
+        stack.set(row.branchColumn, row.branchAgentId);
+    }
+    return stack;
+}
+
 /**
- * 행마다 Rail을 만듭니다. Lane이 위아래 행으로 이어지는지는 이웃한 행의 Lane으로 정합니다.
+ * 행마다 Rail을 만듭니다. Lane이 위아래 행으로 이어지는지는 이웃한 행의 같은 자리로 정합니다.
  * Rail의 너비는 모든 행에서 같아 Lane이 깊어져도 글과 Token 열의 자리가 흔들리지 않습니다.
  */
 export function buildRails(
     rows: readonly RailRow[],
-    isMain: (agentId: string) => boolean,
+    color: (agentId: string) => string,
 ): { readonly rails: readonly Rail[]; readonly width: number } {
-    // Spawn, Return 행은 갈라지거나 합쳐지는 Lane까지 지나갑니다.
-    const laneStacks = rows.map((row) =>
-        row.branchAgentId === undefined ? row.lanes : [...row.lanes, row.branchAgentId],
+    const stacks = rows.map(laneStack);
+    const depth = stacks.reduce(
+        (max, stack) => Math.max(max, ...[...stack.keys()].map((column) => column + 1)),
+        1,
     );
-    const depth = laneStacks.reduce((max, lanes) => Math.max(max, lanes.length), 1);
-    const laneX = (index: number) => index * LANE_WIDTH + LANE_WIDTH / 2;
+    const laneX = (column: number) => column * LANE_WIDTH + LANE_WIDTH / 2;
     const width = (depth - 1) * LANE_WIDTH + TOOL_INDENT + RAIL_PADDING + LANE_WIDTH / 2;
 
     const rails = rows.map((row, index) => {
-        const lanes = laneStacks[index] ?? [];
-        const previous = laneStacks[index - 1] ?? [];
-        const next = laneStacks[index + 1] ?? [];
-        const ownIndex = Math.max(0, row.lanes.length - 1);
-        const branchIndex = row.lanes.length;
+        const stack = stacks[index] ?? new Map<number, string>();
+        const previous = stacks[index - 1] ?? new Map<number, string>();
+        const next = stacks[index + 1] ?? new Map<number, string>();
+        const ownColumn = row.columns.at(-1) ?? 0;
         const segments: Segment[] = [];
-        lanes.forEach((agentId, position) => {
+        for (const [column, agentId] of [...stack].sort((a, b) => a[0] - b[0])) {
             // 갈라지거나 합쳐지는 Lane은 세로선이 아니라 곡선으로 그립니다.
-            if (row.branchAgentId !== undefined && position === branchIndex) return;
+            if (row.branchAgentId !== undefined && column === row.branchColumn) continue;
             segments.push({
-                x: laneX(position),
-                color: laneColor(agentId, isMain(agentId)),
-                up: previous[position] === agentId,
-                down: next[position] === agentId,
-                dashed: row.kind === "gap" && position === ownIndex,
+                x: laneX(column),
+                color: color(agentId),
+                up: previous.get(column) === agentId,
+                down: next.get(column) === agentId,
+                dashed: row.kind === "gap" && column === ownColumn,
             });
-        });
+        }
         const curve: Curve | undefined =
-            row.branchAgentId === undefined
+            row.branchAgentId === undefined || row.branchColumn === undefined
                 ? undefined
                 : {
-                      laneX: laneX(branchIndex),
-                      parentX: laneX(ownIndex),
-                      color: laneColor(row.branchAgentId, isMain(row.branchAgentId)),
+                      laneX: laneX(row.branchColumn),
+                      parentX: laneX(ownColumn),
+                      color: color(row.branchAgentId),
                   };
         return {
             kind: row.kind,
             segments,
             ...(row.kind === "spawn" && curve !== undefined ? { spawn: curve } : {}),
             ...(row.kind === "return" && curve !== undefined ? { return: curve } : {}),
-            ownX: laneX(ownIndex),
-            nodeX: row.kind === "tool_call" ? laneX(ownIndex) + TOOL_INDENT : laneX(ownIndex),
+            ownX: laneX(ownColumn),
+            nodeX: row.kind === "tool_call" ? laneX(ownColumn) + TOOL_INDENT : laneX(ownColumn),
         } satisfies Rail;
     });
     return { rails, width };
