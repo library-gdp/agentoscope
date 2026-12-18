@@ -20,13 +20,24 @@ Visualization을 고친 PR에, 실제 브라우저에서 확인한 결과를 스
 이번에 push한 범위는 이렇게 정합니다.
 
 - PR을 새로 열었으면: `git diff --name-only origin/main...HEAD`
-- 열린 PR에 push했으면: push하기 전 원격 브랜치의 head부터 `HEAD`까지. 그 sha를 모르면, 그 PR에 이 Skill이 남긴 가장 최근 Review의 표식(`<!-- visualization-e2e sha=<sha> -->`)의 sha를 씁니다. 그것도 없으면 `origin/main...HEAD`를 씁니다.
+- 열린 PR에 push했으면: push하기 전 원격 브랜치의 head부터 `HEAD`까지. 그 sha를 모르면, 그 PR에 이 Skill이 남긴 가장 최근 Review의 sha(`.claude/skills/visualization-e2e/scripts/e2e-reviews.sh last <PR 번호>`)를 씁니다. 그것도 없으면 `origin/main...HEAD`를 씁니다.
 
 ```bash
 git diff --name-only <범위> -- packages/visualization packages/app/src/visualization-server.ts
 ```
 
+이 범위는 실행할지만 정합니다. 무엇을 확인할지는 실행할 때마다 PR 전체를 보고 정합니다(절차 1).
+
 인자로 PR 번호를 받으면 그 PR을 씁니다. 없으면 `gh pr view --json number -q .number`로 지금 브랜치의 PR을 찾습니다.
+
+## PR에 커밋이 더해질 때
+
+PR에 커밋이 더해질 때마다 Review가 하나씩 더 달립니다. 리뷰어는 **가장 최근 Review 하나만 보면 되게** 합니다.
+
+- 변경 시나리오는 항상 PR 전체(`origin/main...HEAD`)를 보고 정합니다. 마지막 Review 뒤에 들어온 커밋만 보지 않습니다.
+- 마지막 Review 뒤에 바뀐 것은 본문의 "Since the previous review" 절에 따로 적고, 그 변경이 닿은 시나리오에 🆕를 붙입니다.
+- 새 Review를 올린 뒤에는 이전 Review를 접습니다. 이전 Review의 본문 위쪽에 "Superseded by" 줄을 넣고 OUTDATED로 접습니다. 지우지는 않습니다.
+- 스크린샷은 커밋마다 따로 저장되므로 접은 Review의 이미지도 그대로 보입니다.
 
 ## 지켜야 할 것
 
@@ -35,6 +46,7 @@ git diff --name-only <범위> -- packages/visualization packages/app/src/visuali
 - 접속 URL의 `token`은 Review, 커밋, 로그에 남기지 않습니다. Playwright MCP는 `--redact-url-params token`으로 띄우므로 도구 출력에서는 가려집니다.
 - 결과를 있는 그대로 적습니다. 확인하지 못한 시나리오는 확인했다고 쓰지 않고, 실패한 시나리오도 스크린샷과 함께 올립니다.
 - 띄운 agentoscope는 끝날 때 반드시 `stop`으로 멈춥니다. 다른 프로세스는 건드리지 않습니다.
+- 접는 Review는 이 Skill이 남긴 내 Review(표식이 있고 내가 쓴 것)뿐입니다. 다른 사람의 Review와 Comment는 건드리지 않고, Review를 지우지 않습니다.
 
 ## 준비
 
@@ -77,7 +89,20 @@ bun scripts/e2e/serve.ts start
 
 ### 1. 무엇을 확인할지 정하기
 
-`git diff <범위> -- packages/visualization packages/app/src/visualization-server.ts`를 읽고, 이번 변경으로 화면에서 달라져야 하는 것을 시나리오로 적습니다. 시나리오마다 **어디서, 무엇을 하면, 무엇이 보여야 하는지**를 한 줄로 씁니다. 이것이 변경 시나리오입니다.
+`git fetch origin main`을 먼저 실행해 `origin/main`을 최신으로 맞춥니다.
+
+`git diff origin/main...HEAD -- packages/visualization packages/app/src/visualization-server.ts`로 **PR 전체**의 변경을 읽고, 이 PR로 화면에서 달라져야 하는 것을 시나리오로 적습니다. 이번에 push한 커밋만 보지 않습니다. 시나리오마다 **어디서, 무엇을 하면, 무엇이 보여야 하는지**를 한 줄로 씁니다. 이것이 변경 시나리오입니다.
+
+그다음 마지막 Review 뒤에 무엇이 바뀌었는지 알아냅니다.
+
+```bash
+.claude/skills/visualization-e2e/scripts/e2e-reviews.sh last <PR 번호>   # {"sha":"<이전 sha>","url":"..."} 또는 빈 출력
+git cat-file -e <이전 sha>^{commit} && git merge-base --is-ancestor <이전 sha> HEAD
+```
+
+- 출력이 비었으면 첫 Review입니다. "Since the previous review" 절을 뺍니다.
+- 이전 sha가 `HEAD`의 조상이면 `git log --oneline <이전 sha>..HEAD`와 `git diff --name-only <이전 sha> HEAD`로 그 뒤에 들어온 커밋과 파일을 봅니다. 그 변경이 닿은 변경 시나리오(새로 생긴 것, 기대가 달라진 것)에 🆕를 붙입니다. Visualization 밖의 파일도 이 절의 목록에 적습니다.
+- 이전 sha가 없거나 조상이 아니면(rebase, force-push) 무엇이 새로 바뀌었는지 가려낼 수 없습니다. 그 절에 브랜치가 다시 쓰였다고만 적고 🆕는 붙이지 않습니다.
 
 변경 시나리오 외에 기존 화면이 깨지지 않았는지 보는 기본 시나리오도 모두 실행합니다.
 
@@ -140,13 +165,24 @@ gh pr review <PR 번호> --comment --body-file <본문 파일>
 
 Ran the built app against synthetic OpenCode data (`scripts/e2e/seed-opencode-db.ts`) in headless Chromium (1440x900) via Playwright MCP.
 
-**Changed files:** `packages/visualization/src/web/session-graph.tsx`, …
+**Changed files in this PR:** `packages/visualization/src/web/session-graph.tsx`, …
 
-### Scenarios for this change
+### Since the previous review (`<이전 짧은 sha>`)
+
+- Commits: `<짧은 sha>` <제목>, …
+- Changed files: `<파일>`, …
+- Scenarios marked 🆕 are new or changed since then.
+
+<!-- 이전 sha가 HEAD의 조상이 아니면 위 목록 대신:
+The branch was rewritten since `<이전 짧은 sha>` (rebase or force-push), so changes since the previous review cannot be told apart. Read this review as a whole.
+첫 Review이면 이 절을 뺍니다. -->
+
+### Scenarios for this PR
 
 | # | Scenario | Result |
 |---|---|---|
-| 11 | <어디서 무엇을 하면 무엇이 보여야 하는지> | ✅ |
+| 11 🆕 | <어디서 무엇을 하면 무엇이 보여야 하는지> | ✅ |
+| 12 | <…> | ✅ |
 
 <details open><summary>11 — <이름></summary>
 
@@ -182,7 +218,18 @@ Ran the built app against synthetic OpenCode data (`scripts/e2e/seed-opencode-db
 
 - 변경 시나리오의 스크린샷은 펼쳐 두고(`<details open>`), 기본 시나리오의 스크린샷은 접어 둡니다.
 - 실패하거나 확인하지 못한 시나리오는 결과 칸에 이유를 짧게 적습니다.
+- 표식(`<!-- visualization-e2e sha=... -->`)은 반드시 본문의 첫 줄에 둡니다. `e2e-reviews.sh`가 이 줄로 이 Skill의 Review를 찾습니다.
 
-### 6. 사용자에게 알리기
+### 6. 이전 Review 접기
 
-Review의 URL(`gh api repos/{owner}/{repo}/pulls/<PR 번호>/reviews --jq '.[-1].html_url'`), 시나리오별 결과, 실패한 것과 원래 있던 문제를 짧게 알립니다.
+새 Review가 올라간 것을 확인한 뒤에 실행합니다. 새 Review를 올리지 못했으면 이전 Review를 접지 않습니다.
+
+```bash
+.claude/skills/visualization-e2e/scripts/e2e-reviews.sh supersede <PR 번호>
+```
+
+가장 최근 Review를 뺀 나머지 중 아직 접히지 않은 것마다, 본문의 표식 바로 아래에 `> **Superseded by [<짧은 sha>](<새 Review URL>).** This review is outdated.`를 넣고 OUTDATED로 접습니다. 접은 Review의 URL을 출력합니다. 같은 sha로 다시 올렸어도 이전 Review는 접힙니다.
+
+### 7. 사용자에게 알리기
+
+Review의 URL(`gh api repos/{owner}/{repo}/pulls/<PR 번호>/reviews --jq '.[-1].html_url'`), 시나리오별 결과, 실패한 것과 원래 있던 문제, 접은 이전 Review의 수를 짧게 알립니다.
