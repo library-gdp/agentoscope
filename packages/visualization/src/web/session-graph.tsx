@@ -196,7 +196,7 @@ export function SessionGraph({ session }: { readonly session: SessionRef }) {
     const [nodes, setNodes] = useState<ReadonlyMap<string, TurnNodes>>(new Map());
     const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
     const [shownLanes, setShownLanes] = useState<ReadonlySet<string>>(new Set());
-    const [order, setOrder] = useState<Order>("grouped");
+    const [order, setOrder] = useState<Order>("chronological");
     const [selection, setSelection] = useState<Selection>();
     const [hovered, setHovered] = useState<{ row: Row; top: number; left: number }>();
     const [error, setError] = useState<unknown>();
