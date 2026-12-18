@@ -31,6 +31,7 @@ import {
     laneColor,
     preview,
 } from "./format";
+import { ThemeToggle } from "./theme";
 
 // ── Row ───────────────────────────────────────────────────────────────
 
@@ -296,7 +297,10 @@ export function SessionGraph({ session }: { readonly session: SessionRef }) {
     return (
         <main class={`graph-page ${selection === undefined ? "" : "with-detail"}`}>
             <header class="graph-header">
-                <a href="#/">&lt; Sessions</a>
+                <div class="header-top">
+                    <a href="#/">&lt; Sessions</a>
+                    <ThemeToggle />
+                </div>
                 <h1 title={`Session ID: ${detail.sessionId}`}>
                     {detail.title ??
                         (firstPrompt === undefined
