@@ -115,7 +115,7 @@ export function seed(path: string): void {
     }
 }
 
-/** Turn 셋, Tool Call, Subagent, 실패한 Tool Call이 있는 Session입니다. */
+/** Turn 다섯, Tool Call, Subagent, 실패한 Tool Call, Compaction, 중단된 Turn이 있는 Session입니다. */
 function seedMainSession(opencode: FakeOpenCode): void {
     const s = "ses_e2e_main";
     opencode.session(s, { directory: "/work/todo-app" });
@@ -259,6 +259,79 @@ function seedMainSession(opencode: FakeOpenCode): void {
         { input: 6600, output: 40, cacheRead: 6400 },
         { text: "The linter reports no problems." },
     );
+
+    // Turn 4: 작업 도중 자동 compaction이 일어나 앞의 내용이 요약으로 바뀝니다.
+    opencode.user(s, "msg_e2e_u4", "Rename `title` to `label` in the Todo type.");
+    llmCall(
+        opencode,
+        s,
+        "msg_e2e_a9",
+        "msg_e2e_u4",
+        { input: 42000, output: 210, cacheRead: 38000 },
+        {
+            tools: [
+                {
+                    part: "prt_e2e_grep2",
+                    call: "call_e2e_grep2",
+                    tool: "grep",
+                    input: { pattern: "title", path: "/work/todo-app/src" },
+                    output: "src/todo.ts:3\nsrc/store.ts:14\nsrc/api.ts:31",
+                },
+            ],
+        },
+    );
+    opencode.userMessage(s, "msg_e2e_compact");
+    opencode.part(s, {
+        id: "prt_e2e_compact",
+        messageID: "msg_e2e_compact",
+        type: "compaction",
+        auto: true,
+    });
+    opencode.assistant(s, "msg_e2e_summary", "msg_e2e_compact", {
+        summary: true,
+        mode: "compaction",
+    });
+    opencode.stepStart(s, "msg_e2e_summary");
+    opencode.text(
+        s,
+        "msg_e2e_summary",
+        "prt_e2e_summary",
+        "So far: added `done` to Todo, found every place that creates one, and ran the linter.",
+    );
+    opencode.stepFinish(s, "msg_e2e_summary", "stop", {
+        total: 9800,
+        input: 9000,
+        output: 800,
+        reasoning: 0,
+        cache: { read: 0, write: 0 },
+    });
+    opencode.user(s, "msg_e2e_continue", "Continue if you have next steps", { synthetic: true });
+    llmCall(
+        opencode,
+        s,
+        "msg_e2e_a10",
+        "msg_e2e_continue",
+        { input: 9600, output: 120, cacheRead: 9000 },
+        { text: "Renamed `title` to `label` in `src/todo.ts`." },
+    );
+
+    // Turn 5: 사용자가 Tool Call이 끝나기 전에 Turn을 중단합니다.
+    opencode.user(s, "msg_e2e_u5", "Run the whole test suite.");
+    opencode.assistant(s, "msg_e2e_a11", "msg_e2e_u5");
+    opencode.stepStart(s, "msg_e2e_a11");
+    opencode.text(s, "msg_e2e_a11", "prt_e2e_a11_text", "Running the full suite now.");
+    opencode.tool(s, "msg_e2e_a11", {
+        part: "prt_e2e_bash4",
+        call: "call_e2e_bash4",
+        tool: "bash",
+        input: { command: "bun test --coverage", description: "Run the whole test suite" },
+        error: "Tool execution aborted",
+        metadata: { interrupted: true },
+    });
+    opencode.fail(s, "msg_e2e_a11", "msg_e2e_u5", {
+        name: "MessageAbortedError",
+        data: { message: "aborted" },
+    });
 }
 
 /** ses_e2e_main의 task Tool Call이 띄운 Subagent입니다. */
