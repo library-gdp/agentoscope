@@ -20,7 +20,7 @@ Visualization을 고친 PR에, 실제 브라우저에서 확인한 결과를 스
 이번에 push한 범위는 이렇게 정합니다.
 
 - PR을 새로 열었으면: `git diff --name-only origin/main...HEAD`
-- 열린 PR에 push했으면: push하기 전 원격 브랜치의 head부터 `HEAD`까지. 그 sha를 모르면, 그 PR에 이 Skill이 남긴 가장 최근 Review의 sha(`.claude/skills/visualization-e2e/scripts/e2e-reviews.sh last <PR 번호>`)를 씁니다. 그것도 없으면 `origin/main...HEAD`를 씁니다.
+- 열린 PR에 push했으면: push하기 전 원격 브랜치의 head부터 `HEAD`까지. 그 sha를 모르면, 그 PR에 이 Skill이 남긴 가장 최근 Review의 sha(`.agents/skills/visualization-e2e/scripts/e2e-reviews.sh last <PR 번호>`)를 씁니다. 그것도 없으면 `origin/main...HEAD`를 씁니다.
 
 ```bash
 git diff --name-only <범위> -- packages/visualization packages/app/src/visualization-server.ts
@@ -52,7 +52,7 @@ PR에 커밋이 더해질 때마다 Review가 하나씩 더 달립니다. 리뷰
 
 ### Playwright MCP
 
-이 저장소의 `.mcp.json`이 `playwright` 서버(`@playwright/mcp`)를 headless, isolated, 1440x900으로 띄웁니다. 도구 이름은 `mcp__playwright__browser_*`입니다.
+Claude Code는 `.mcp.json`, Codex는 `.codex/config.toml`의 설정으로 `playwright` 서버(`@playwright/mcp`)를 headless, isolated, 1440x900으로 띄웁니다. 현재 에이전트에 등록된 Playwright MCP의 `browser_*` 도구를 사용합니다.
 
 - 도구가 보이지 않으면 `ToolSearch`로 `playwright`를 찾아 봅니다. 그래도 없으면 사용자에게 `/mcp`에서 `playwright` 서버를 승인하고 Session을 다시 시작해 달라고 알리고 멈춥니다.
 - 처음 쓸 때 브라우저가 없다는 오류가 나면 `npx -y @playwright/mcp@0.0.87 install-browser chrome-for-testing`을 실행한 뒤 다시 시도합니다.
@@ -96,7 +96,7 @@ bun scripts/e2e/serve.ts start
 그다음 마지막 Review 뒤에 무엇이 바뀌었는지 알아냅니다.
 
 ```bash
-.claude/skills/visualization-e2e/scripts/e2e-reviews.sh last <PR 번호>   # {"sha":"<이전 sha>","url":"..."} 또는 빈 출력
+.agents/skills/visualization-e2e/scripts/e2e-reviews.sh last <PR 번호>   # {"sha":"<이전 sha>","url":"..."} 또는 빈 출력
 git cat-file -e <이전 sha>^{commit} && git merge-base --is-ancestor <이전 sha> HEAD
 ```
 
@@ -141,7 +141,7 @@ git cat-file -e <이전 sha>^{commit} && git merge-base --is-ancestor <이전 sh
 ### 4. 스크린샷 올리기
 
 ```bash
-.claude/skills/visualization-e2e/scripts/publish-screenshots.sh <PR 번호> .playwright-mcp/e2e/<짧은 sha>
+.agents/skills/visualization-e2e/scripts/publish-screenshots.sh <PR 번호> .playwright-mcp/e2e/<짧은 sha>
 ```
 
 스크린샷을 orphan 브랜치 `e2e-screenshots`의 `pr-<PR 번호>/<짧은 sha>/`에 커밋해 push하고, 파일마다 `https://raw.githubusercontent.com/<owner>/<repo>/e2e-screenshots/pr-<n>/<sha>/<파일>` URL을 출력합니다. 지금 브랜치와 작업 트리는 바꾸지 않습니다. 같은 sha로 다시 실행하면 그 폴더의 스크린샷을 바꿉니다.
@@ -225,7 +225,7 @@ The branch was rewritten since `<이전 짧은 sha>` (rebase or force-push), so 
 새 Review가 올라간 것을 확인한 뒤에 실행합니다. 새 Review를 올리지 못했으면 이전 Review를 접지 않습니다.
 
 ```bash
-.claude/skills/visualization-e2e/scripts/e2e-reviews.sh supersede <PR 번호>
+.agents/skills/visualization-e2e/scripts/e2e-reviews.sh supersede <PR 번호>
 ```
 
 가장 최근 Review를 뺀 나머지 중 아직 접히지 않은 것마다, 본문의 표식 바로 아래에 `> **Superseded by [<짧은 sha>](<새 Review URL>).** This review is outdated.`를 넣고 OUTDATED로 접습니다. 접은 Review의 URL을 출력합니다. 같은 sha로 다시 올렸어도 이전 Review는 접힙니다.

@@ -1,0 +1,16 @@
+[mcp_servers.playwright]
+command = "npx"
+args = [
+    "-y",
+    "@playwright/mcp@0.0.87",
+    "--headless",
+    "--isolated",
+    "--browser",
+    "chromium",
+    "--viewport-size",
+    "1440x900",
+    "--output-dir",
+    ".playwright-mcp",
+    "--redact-url-params",
+    "token"
+]
