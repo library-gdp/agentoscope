@@ -3,6 +3,20 @@
 ## Project
 AI 코딩 에이전트(Claude Code, Codex, OpenCode 등)의 작업을 수집, 저장, 시각화하는 모니터링 애플리케이션입니다.
 
+## Rules
+
+| 규칙 | 읽고 적용할 때 |
+|---|---|
+| [Git Workflow](.agents/rules/git-workflow.md) | 모든 작업을 시작하기 전 |
+
+## Agent Harness
+
+- 공통 규칙은 `.agents/rules/`에서 수정하고 위 표에 적용 조건을 적습니다. 경로별 규칙은 Claude Code가 같은 조건으로 읽도록 파일의 `paths`에도 패턴을 적습니다.
+- 공통 Skill과 부속 파일은 `.agents/skills/`에서 수정합니다. Skill 안에서 저장소 경로를 쓸 때도 원본을 가리킵니다.
+- 루트 `CLAUDE.md`는 `@AGENTS.md`로 공통 지침을 읽습니다. 하위 디렉터리에서는 `AGENTS.md`를 수정합니다.
+- 변경 후 `bun run sync:harness`로 규칙과 하위 지침을 복사하고 Skill 링크를 만듭니다. 원본을 삭제하거나 이름을 바꾸면 이전 복사본과 링크도 삭제합니다. `bun run check:harness`로 확인한 뒤 함께 커밋합니다.
+- Playwright MCP 설정은 `.mcp.json`과 `.codex/config.toml`에서 동일하게 유지합니다.
+
 ## Intent
 프로젝트의 목적과 기대 결과는 `intent/`에서 관리합니다. 기능의 범위나 우선순위를 판단해야 할 때 먼저 읽으세요.
 

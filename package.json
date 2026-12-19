@@ -14,6 +14,8 @@
         "start": "./dist/agentoscope run",
         "url": "./dist/agentoscope url",
         "test": "bun test",
+        "sync:harness": "bun scripts/harness.ts --sync",
+        "check:harness": "bun scripts/harness.ts",
         "lint": "biome check .",
         "format": "biome check --write .",
         "typecheck": "tsc --noEmit"
