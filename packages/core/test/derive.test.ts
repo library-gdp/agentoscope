@@ -90,6 +90,14 @@ describe("deriveTurn", () => {
         expect(turn.toolCalls).toEqual([]);
     });
 
+    test("a message the plugin closed without an end marker does not complete the turn", () => {
+        // 끝 표시 없이 닫힌 step(unfinished)은 응답이 중간에 끊겼을 수 있으므로 최종 응답이 아닙니다.
+        const { turn } = derive(prompt(), final(1, { model: "m", unfinished: true }));
+        expect(turn.status).toBe("in_progress");
+        expect(turn.llmCalls).toHaveLength(1);
+        expect(turn.llmCalls[0]?.stopReason).toBeUndefined();
+    });
+
     test("a turn waiting for or after a tool result is in progress", () => {
         expect(derive(prompt(), toolRequest(1, "t1")).turn.status).toBe("in_progress");
         const { turn } = derive(prompt(), toolRequest(1, "t1"), toolResult(2, "t1"));

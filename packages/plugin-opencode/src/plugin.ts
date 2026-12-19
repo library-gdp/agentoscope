@@ -1,6 +1,7 @@
 /**
  * OpenCode v1(1.19.x) Plugin입니다. Trigger는 docs/002.implementation/006.plugin/003.opencode/001.OVERVIEW.md의
  * "Trigger"를 따릅니다: 시작할 때 한 번, DB 디렉터리의 `-wal` 변경 알림마다, 30초마다 수집합니다.
+ * Transport Unit은 Daemon이 받았다고 확정한 뒤에만 수집 위치를 옮겨 저장합니다.
  */
 
 import { type FSWatcher, watch } from "node:fs";
@@ -57,9 +58,7 @@ export function createOpenCodePlugin(options: OpenCodePluginOptions = {}): Plugi
                 dbPath: db.path,
                 statePath,
                 state: loaded.state,
-                submit: (unit) => {
-                    if (!stopped) context.submit(unit);
-                },
+                submit: (unit) => (stopped ? Promise.resolve("abandoned") : context.submit(unit)),
                 logger,
                 stopping: () => stopped,
                 ...(options.batchSize === undefined ? {} : { batchSize: options.batchSize }),
@@ -122,6 +121,8 @@ export function createOpenCodePlugin(options: OpenCodePluginOptions = {}): Plugi
             timer = undefined;
             watcher?.close();
             watcher = undefined;
+            // Daemon의 결과를 기다리는 수집을 끝냅니다. 확정되지 않은 구간은 저장하지 않으므로 다음 시작 때 다시 읽습니다.
+            collector?.interrupt();
             await running;
             collector?.close();
             collector = undefined;

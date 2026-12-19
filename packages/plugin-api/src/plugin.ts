@@ -6,7 +6,15 @@
 import type { JsonValue, SessionLogEvent } from "./session-log-event";
 
 /** Plugin API의 버전입니다. 이미 빌드한 Plugin이나 Daemon과 호환되지 않는 변경이 있을 때만 올립니다. */
-export const PLUGIN_API_VERSION = 1;
+export const PLUGIN_API_VERSION = 2;
+
+/**
+ * Daemon이 submit에 넘긴 Transport Unit을 처리한 결과입니다.
+ * - accepted: Main Server가 받아 저장했습니다(Ack accepted).
+ * - rejected: Main Server가 다시 보내도 소용없다고 거절했습니다(Ack rejected, retryable false). 다시 보내지 않습니다.
+ * - abandoned: 재시도 끝에도 보내지 못했거나, 종료 때문에 보내지 못했습니다. Plugin은 이 구간을 확정하지 않고 나중에 다시 넘깁니다.
+ */
+export type SubmitResult = "accepted" | "rejected" | "abandoned";
 
 export interface PluginModule {
     /** 이 모듈을 빌드할 때 쓴 Plugin API의 PLUGIN_API_VERSION입니다. */
@@ -32,8 +40,11 @@ export interface Plugin {
 }
 
 export interface PluginContext {
-    /** Transport Unit 하나를 Daemon에 넘깁니다. */
-    submit(unit: PluginTransportUnit): void;
+    /**
+     * Transport Unit 하나를 Daemon에 넘기고, Daemon이 처리를 끝낼 때 결과로 이행합니다.
+     * 결과가 accepted나 rejected가 되기 전에는 그 Transport Unit의 구간을 수집 위치로 확정하면 안 됩니다.
+     */
+    submit(unit: PluginTransportUnit): Promise<SubmitResult>;
     /** Daemon의 로그 파일에 기록합니다. */
     readonly logger: PluginLogger;
     /**

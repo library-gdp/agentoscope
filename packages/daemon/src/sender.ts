@@ -1,12 +1,14 @@
 /**
  * Plugin이 넘긴 Transport Unit을 넘겨받은 순서대로 하나씩 Main Server에 보내고 Ack를 처리합니다.
  * docs/001.model/006.CLIENT_ADAPTER_DAEMON.md의 "Session Log Event 전송"을 따릅니다.
+ * 넘긴 Transport Unit마다 결과(SubmitResult)를 한 번만 돌려주며, 보내지 못한 것은 "abandoned"입니다.
  */
 
 import {
     type Ack,
     type PluginTransportUnit,
     PROTOCOL_VERSION,
+    type SubmitResult,
     type TransportUnit,
 } from "@agentoscope/plugin-api";
 import { errorMessage, type Logger } from "./logger";
@@ -44,6 +46,8 @@ export interface UnitSource {
 interface Queued {
     readonly source: UnitSource;
     readonly unit: PluginTransportUnit;
+    /** 이 Transport Unit의 결과를 한 번만 알립니다. */
+    readonly settle: (result: SubmitResult) => void;
 }
 
 type Outcome =
@@ -52,12 +56,15 @@ type Outcome =
     | { readonly kind: "rejected"; readonly reason: string; readonly details?: object };
 
 export interface Sender {
-    /** Transport Unit을 전송 대기열에 넣고 바로 돌아옵니다. */
-    enqueue(source: UnitSource, unit: PluginTransportUnit): void;
+    /**
+     * Transport Unit을 전송 대기열에 넣습니다. 보내기가 끝나면(Ack를 받았거나 보내지 못했으면) 결과로 이행합니다.
+     * 종료 중이면 바로 "abandoned"로 이행합니다.
+     */
+    enqueue(source: UnitSource, unit: PluginTransportUnit): Promise<SubmitResult>;
     /** 대기열에 남은 Transport Unit의 수입니다. 보내는 중인 것도 셉니다. */
     readonly pending: number;
     /**
-     * 대기열이 빌 때까지 기다리되 timeoutMs가 지나면 보내기를 멈춥니다. 남은 Transport Unit은 로그를 남기고 버립니다.
+     * 대기열이 빌 때까지 기다리되 timeoutMs가 지나면 보내기를 멈춥니다. 보내지 못한 Transport Unit은 "abandoned"로 알리고 버립니다.
      * 이 뒤에 넣은 Transport Unit은 보내지 않습니다.
      */
     close(timeoutMs: number): Promise<void>;
@@ -134,7 +141,7 @@ export function createSender(options: SenderOptions): Sender {
             : { kind: "rejected", reason: "transport unit rejected", details };
     }
 
-    async function deliver(item: Queued): Promise<void> {
+    async function deliver(item: Queued): Promise<SubmitResult> {
         const about = {
             agent: item.source.agent,
             sessionId: item.unit.session.id,
@@ -144,25 +151,26 @@ export function createSender(options: SenderOptions): Sender {
         };
         for (let attempt = 0; ; attempt++) {
             if (attempt > 0) {
-                if (closed) break;
+                if (closed) return stoppedBeforeSending(about);
                 await sleep(
                     Math.min(
                         options.retry.intervalMs * 2 ** (attempt - 1),
                         options.retry.maxIntervalMs,
                     ),
                 );
-                if (closed) break;
+                if (closed) return stoppedBeforeSending(about);
             }
             const outcome = await sendOnce(item);
             switch (outcome.kind) {
                 case "accepted":
-                    return;
+                    return "accepted";
                 case "rejected":
+                    // 다시 보내도 소용없는 거절입니다. 로그를 남기고 끝냅니다.
                     logger.error("dropped a transport unit the main server rejected", {
                         ...about,
                         ...outcome.details,
                     });
-                    return;
+                    return "rejected";
                 case "retryable":
                     logger.warn(outcome.reason, {
                         ...about,
@@ -170,15 +178,19 @@ export function createSender(options: SenderOptions): Sender {
                         ...outcome.details,
                     });
                     if (attempt >= options.retry.count) {
-                        logger.error("dropped a transport unit after all retries failed", {
+                        logger.error("could not send a transport unit after all retries", {
                             ...about,
                             attempts: attempt + 1,
                         });
-                        return;
+                        return "abandoned";
                     }
             }
         }
-        logger.error("dropped a transport unit because the daemon is stopping", about);
+    }
+
+    function stoppedBeforeSending(about: Record<string, string | number>): SubmitResult {
+        logger.error("could not send a transport unit because the daemon is stopping", about);
+        return "abandoned";
     }
 
     async function pump(): Promise<void> {
@@ -186,12 +198,14 @@ export function createSender(options: SenderOptions): Sender {
         try {
             for (let item = queue.shift(); item !== undefined && !closed; item = queue.shift()) {
                 inFlight = 1;
+                let result: SubmitResult = "abandoned";
                 try {
-                    await deliver(item);
+                    result = await deliver(item);
                 } catch (error) {
                     logger.error("cannot send a transport unit", { message: errorMessage(error) });
                 } finally {
                     inFlight = 0;
+                    item.settle(result);
                 }
             }
         } finally {
@@ -206,10 +220,12 @@ export function createSender(options: SenderOptions): Sender {
                 logger.warn("ignored a transport unit submitted after the daemon stopped", {
                     agent: source.agent,
                 });
-                return;
+                return Promise.resolve("abandoned");
             }
-            queue.push({ source, unit });
-            if (!sending) void pump();
+            return new Promise<SubmitResult>((settle) => {
+                queue.push({ source, unit, settle });
+                if (!sending) void pump();
+            });
         },
         get pending() {
             return queue.length + inFlight;
@@ -230,12 +246,10 @@ export function createSender(options: SenderOptions): Sender {
             wake?.();
             if (queue.length > 0) {
                 logger.error(
-                    "dropped transport units that were not sent before the daemon stopped",
-                    {
-                        count: queue.length,
-                    },
+                    "left transport units unsent before the daemon stopped; the plugin will submit them again",
+                    { count: queue.length },
                 );
-                queue.length = 0;
+                for (const item of queue.splice(0)) item.settle("abandoned");
             }
         },
     };

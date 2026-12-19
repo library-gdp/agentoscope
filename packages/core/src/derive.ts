@@ -11,7 +11,7 @@ import { parseTimestampUs } from "./time";
 import { usageFromEvent } from "./usage";
 
 /** 구성 규칙의 버전입니다. 규칙을 바꾸면 올려서 파생 데이터를 모두 다시 만들게 합니다. */
-export const DERIVATION_VERSION = 1;
+export const DERIVATION_VERSION = 2;
 
 /** Core가 아는 Session Log Event의 type입니다. 그 밖의 type은 Activity Model을 구성할 때 쓰지 않습니다. */
 export const KNOWN_EVENT_TYPES: readonly string[] = [
@@ -178,7 +178,8 @@ export function deriveTurn(
                     if (pending === undefined) pendingToolCalls.set(use.toolUseId, [index]);
                     else pending.push(index);
                 });
-                if (uses.length === 0) ending = "final";
+                // 끝 표시 없이 닫힌 step(unfinished)은 최종 응답이 아닙니다. 응답이 중간에 끊겼을 수 있습니다.
+                if (uses.length === 0 && event.unfinished !== true) ending = "final";
                 break;
             }
             case "tool_result": {

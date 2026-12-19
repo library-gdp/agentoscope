@@ -436,7 +436,7 @@ describe("derived data rebuild", () => {
 
         const reopened = await start(dataFile, { rebuildBatchSize: 1 });
         expect(snapshot(dataFile, DERIVED_TABLES)).toEqual(before);
-        expect(snapshot(dataFile, ["derivation"])).toEqual({ derivation: [{ id: 1, version: 1 }] });
+        expect(snapshot(dataFile, ["derivation"])).toEqual({ derivation: [{ id: 1, version: 2 }] });
         expect(reopened.logs.map((log) => log.message)).toEqual([
             "rebuilding derived data",
             "rebuilt derived data",

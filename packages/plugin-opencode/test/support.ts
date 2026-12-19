@@ -1,7 +1,12 @@
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { PluginLogger, PluginTransportUnit, SessionLogEvent } from "@agentoscope/plugin-api";
+import type {
+    PluginLogger,
+    PluginTransportUnit,
+    SessionLogEvent,
+    SubmitResult,
+} from "@agentoscope/plugin-api";
 import { createCollector } from "../src/collector";
 import { loadState, STATE_FILE } from "../src/state";
 
@@ -37,11 +42,17 @@ export interface Collected {
     readonly logs: Log[];
 }
 
-/** 상태 디렉터리의 상태에서 이어 한 번 수집합니다. */
+export interface CollectOptions {
+    readonly batchSize?: number;
+    /** Daemon이 Transport Unit을 처리한 결과입니다. 비우면 모두 accepted입니다. */
+    readonly submit?: (unit: PluginTransportUnit) => Promise<SubmitResult>;
+}
+
+/** 상태 디렉터리의 상태에서 이어 한 번 수집합니다. 넘긴 Transport Unit은 모두 units에 모읍니다. */
 export async function collectOnce(
     dbPath: string,
     stateDirectory: string,
-    batchSize = 3,
+    { batchSize = 3, submit }: CollectOptions = {},
 ): Promise<Collected> {
     const units: PluginTransportUnit[] = [];
     const logs: Log[] = [];
@@ -52,7 +63,10 @@ export async function collectOnce(
         dbPath,
         statePath,
         state,
-        submit: (unit) => units.push(unit),
+        submit: (unit) => {
+            units.push(unit);
+            return submit ? submit(unit) : Promise.resolve("accepted");
+        },
         logger: recordingLogger(logs),
         stopping: () => false,
         batchSize,

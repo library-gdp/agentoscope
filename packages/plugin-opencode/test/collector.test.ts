@@ -1,11 +1,20 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { STATE_FILE } from "../src/state";
+import type { PluginTransportUnit } from "@agentoscope/plugin-api";
+import { createCollector } from "../src/collector";
+import { loadState, STATE_FILE } from "../src/state";
 import { BASE_TIME, FakeOpenCode } from "./opencode-db";
-import { cleanUp, collectOnce, outline, temporaryDirectory } from "./support";
+import { cleanUp, collectOnce, outline, recordingLogger, temporaryDirectory } from "./support";
 
 afterEach(cleanUp);
+
+/** 저장된 파일에서 session의 수집 위치입니다. 저장한 적이 없으면 0입니다. */
+function savedSeq(stateDirectory: string, session: string): number {
+    const path = join(stateDirectory, STATE_FILE);
+    if (!existsSync(path)) return 0;
+    return JSON.parse(readFileSync(path, "utf8")).sessions[session]?.seq ?? 0;
+}
 
 function setup() {
     const directory = temporaryDirectory();
@@ -78,7 +87,8 @@ describe("OpenCode collector", () => {
                     cache_write_tokens: 0,
                     reasoning_tokens: 5,
                 },
-                started_at: new Date(BASE_TIME).toISOString(),
+                // 이 message를 만든 시각입니다. 픽스처 시계는 기록할 때마다 1초씩 늘어나고, msg_a2는 18초 뒤에 만들어집니다.
+                started_at: new Date(BASE_TIME + 18_000).toISOString(),
             },
         ]);
         const toolUnit = units[1];
@@ -477,5 +487,210 @@ describe("OpenCode collector", () => {
             "the OpenCode database has no event table",
         ]);
         empty.close();
+    });
+
+    test("does not save the position past units the daemon dropped, so the next run sends them", async () => {
+        const { opencode, dbPath, state } = setup();
+        opencode.session("ses_main");
+        opencode.user("ses_main", "msg_u1", "first");
+        opencode.user("ses_main", "msg_u2", "second");
+        opencode.step("ses_main", "msg_a1", "msg_u2", { text: "answer" });
+
+        // Daemon이 재시도를 다 쓰고 버리거나 종료 때문에 보내지 못한 경우입니다.
+        const dropped = await collectOnce(dbPath, state, {
+            submit: () => Promise.resolve("abandoned"),
+        });
+        expect(dropped.units.length).toBeGreaterThan(0);
+        expect(savedSeq(state, "ses_main")).toBe(0);
+
+        // 버려진 뒤 다시 읽은 결과는, 처음부터 한 번에 읽은 결과와 같아야 합니다.
+        const clean = await collectOnce(dbPath, join(state, "clean"));
+        const again = await collectOnce(dbPath, state);
+        expect(again.units).toEqual(clean.units);
+        expect(await collectOnce(dbPath, state)).toEqual({ units: [], logs: [] });
+    });
+
+    test("holds back a later batch when the daemon drops one unit of an earlier batch", async () => {
+        const { opencode, dbPath, state } = setup();
+        opencode.session("ses_main");
+        opencode.user("ses_main", "msg_u1", "first");
+        opencode.user("ses_main", "msg_u2", "second");
+        opencode.user("ses_main", "msg_u3", "third");
+
+        let calls = 0;
+        const firstRun = await collectOnce(dbPath, state, {
+            batchSize: 1,
+            submit: () => Promise.resolve(++calls === 1 ? "accepted" : "abandoned"),
+        });
+        expect(firstRun.units).toHaveLength(2);
+        // 첫 unit만 확정되었으므로 저장한 위치는 그 행입니다.
+        expect(savedSeq(state, "ses_main")).toBeGreaterThan(0);
+
+        // 두 번째 unit부터 다시 읽어 세 번째까지 모두 보냅니다.
+        const clean = await collectOnce(dbPath, join(state, "clean"), { batchSize: 1 });
+        const secondRun = await collectOnce(dbPath, state, { batchSize: 1 });
+        expect(clean.units).toHaveLength(3);
+        expect(secondRun.units).toEqual(clean.units.slice(1));
+    });
+
+    test("stopping while the daemon has not answered saves nothing past the confirmed position", async () => {
+        const { opencode, dbPath, state } = setup();
+        opencode.session("ses_main");
+        opencode.user("ses_main", "msg_u1", "first");
+        mkdirSync(state, { recursive: true });
+        const statePath = join(state, STATE_FILE);
+        const { state: loaded } = await loadState(statePath, dbPath);
+        const sent: PluginTransportUnit[] = [];
+        const collector = createCollector({
+            dbPath,
+            statePath,
+            state: loaded,
+            // Daemon이 Ack를 주지 않는 경우입니다.
+            submit: (unit) => {
+                sent.push(unit);
+                return new Promise(() => {});
+            },
+            logger: recordingLogger([]),
+            stopping: () => false,
+        });
+        const running = collector.collect();
+        await Bun.sleep(20);
+        expect(sent).toHaveLength(1);
+        collector.interrupt();
+        await running;
+        collector.close();
+        expect(existsSync(statePath)).toBe(false);
+
+        const again = await collectOnce(dbPath, state);
+        expect(again.units).toEqual(sent);
+    });
+
+    describe("the result does not depend on the batch size", () => {
+        /** 같은 DB를 batchSize를 바꿔 가며 수집해도 같은 Transport Unit이 나와야 합니다. */
+        const scenarios: Record<string, (opencode: FakeOpenCode) => void> = {
+            "interrupted step whose text was already sent": (opencode) => {
+                opencode.session("ses_main");
+                opencode.user("ses_main", "msg_u1", "hi");
+                opencode.assistant("ses_main", "msg_a1", "msg_u1");
+                opencode.stepStart("ses_main", "msg_a1");
+                opencode.text("ses_main", "msg_a1", "prt_t1", "hello");
+                opencode.stepFinish("ses_main", "msg_a1", "tool");
+                opencode.fail("ses_main", "msg_a1", "msg_u1", {
+                    name: "MessageAbortedError",
+                    data: {},
+                });
+                opencode.user("ses_main", "msg_u2", "again");
+            },
+            "agent loop with tools and a subagent": (opencode) => {
+                opencode.session("ses_main");
+                opencode.user("ses_main", "msg_u1", "summarize");
+                opencode.step("ses_main", "msg_a1", "msg_u1", {
+                    reasoning: "",
+                    tools: [read, glob],
+                });
+                const task = {
+                    part: "prt_task",
+                    call: "call_task",
+                    tool: "task",
+                    input: { description: "look", prompt: "look", subagent_type: "explore" },
+                    output: '<task id="ses_child" state="completed">\n<task_result>\nok\n</task_result>\n</task>',
+                    metadata: { parentSessionId: "ses_main", sessionId: "ses_child" },
+                };
+                opencode.assistant("ses_main", "msg_a2", "msg_u1");
+                opencode.stepStart("ses_main", "msg_a2");
+                opencode.toolPending("ses_main", "msg_a2", task);
+                opencode.session("ses_child", { parent: "ses_main" });
+                opencode.user("ses_child", "msg_c1", "look");
+                opencode.step("ses_child", "msg_c2", "msg_c1", { text: "found" });
+                opencode.toolDone("ses_main", "msg_a2", task);
+                opencode.stepFinish("ses_main", "msg_a2", "tool-calls");
+                opencode.step("ses_main", "msg_a3", "msg_u1", { text: "done" });
+            },
+            "forced kill that left only text, then a new Turn": (opencode) => {
+                opencode.session("ses_main");
+                opencode.user("ses_main", "msg_u1", "explain");
+                opencode.assistant("ses_main", "msg_d1", "msg_u1");
+                opencode.stepStart("ses_main", "msg_d1");
+                opencode.text("ses_main", "msg_d1", "prt_d1", "The schema has");
+                opencode.user("ses_main", "msg_u2", "again");
+                opencode.step("ses_main", "msg_a2", "msg_u2", { text: "ok" });
+            },
+            "forced kill with a pending tool, then a new Turn": (opencode) => {
+                opencode.session("ses_main");
+                opencode.user("ses_main", "msg_u1", "migrate");
+                opencode.assistant("ses_main", "msg_d1", "msg_u1");
+                opencode.stepStart("ses_main", "msg_d1");
+                opencode.text("ses_main", "msg_d1", "prt_d1", "Starting");
+                opencode.toolPending("ses_main", "msg_d1", {
+                    part: "prt_d1_bash",
+                    call: "call_d1",
+                    tool: "bash",
+                    input: { command: "make" },
+                });
+                opencode.user("ses_main", "msg_u2", "again");
+                opencode.step("ses_main", "msg_a2", "msg_u2", { text: "ok" });
+            },
+            "LLM call error step that keeps the usage of its finish": (opencode) => {
+                opencode.session("ses_main");
+                opencode.user("ses_main", "msg_u1", "refactor");
+                opencode.assistant("ses_main", "msg_e1", "msg_u1");
+                opencode.stepStart("ses_main", "msg_e1");
+                opencode.text("ses_main", "msg_e1", "prt_e1", "Let me");
+                opencode.stepFinish("ses_main", "msg_e1", "error");
+                opencode.fail("ses_main", "msg_e1", "msg_u1", {
+                    name: "APIError",
+                    data: { message: "overloaded", statusCode: 529, isRetryable: true },
+                });
+            },
+            "automatic compaction and an LLM call error": (opencode) => {
+                opencode.session("ses_main");
+                opencode.user("ses_main", "msg_u1", "big task");
+                opencode.step("ses_main", "msg_a1", "msg_u1", { tools: [read] });
+                opencode.userMessage("ses_main", "msg_compact");
+                opencode.part("ses_main", {
+                    id: "prt_compact",
+                    messageID: "msg_compact",
+                    type: "compaction",
+                    auto: true,
+                });
+                opencode.assistant("ses_main", "msg_summary", "msg_compact", {
+                    summary: true,
+                    mode: "compaction",
+                });
+                opencode.stepStart("ses_main", "msg_summary");
+                opencode.text("ses_main", "msg_summary", "prt_summary", "we read /a");
+                opencode.stepFinish("ses_main", "msg_summary", "stop");
+                opencode.user("ses_main", "msg_continue", "Continue if you have next steps", {
+                    synthetic: true,
+                });
+                opencode.assistant("ses_main", "msg_a2", "msg_continue");
+                opencode.stepStart("ses_main", "msg_a2");
+                opencode.text("ses_main", "msg_a2", "prt_a2", "partial");
+                opencode.fail("ses_main", "msg_a2", "msg_continue", {
+                    name: "APIError",
+                    data: { message: "rate limited", statusCode: 429, isRetryable: false },
+                });
+            },
+        };
+
+        for (const [name, populate] of Object.entries(scenarios)) {
+            test(name, async () => {
+                const reference = setup();
+                populate(reference.opencode);
+                const expected = await collectOnce(reference.dbPath, reference.state, {
+                    batchSize: 1000,
+                });
+                expect(expected.units.length).toBeGreaterThan(0);
+                for (const batchSize of [1, 2, 3, 7]) {
+                    const { opencode, dbPath, state } = setup();
+                    populate(opencode);
+                    const actual = await collectOnce(dbPath, state, { batchSize });
+                    expect({ batchSize, units: actual.units }).toEqual({
+                        batchSize,
+                        units: expected.units,
+                    });
+                }
+            });
+        }
     });
 });

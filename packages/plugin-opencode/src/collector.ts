@@ -5,7 +5,7 @@
 
 import { Database } from "bun:sqlite";
 import { statSync } from "node:fs";
-import type { PluginLogger, PluginTransportUnit } from "@agentoscope/plugin-api";
+import type { PluginLogger, PluginTransportUnit, SubmitResult } from "@agentoscope/plugin-api";
 import {
     type AgentState,
     type ConvertDeps,
@@ -15,7 +15,10 @@ import {
 } from "./convert";
 import { type PluginState, saveState } from "./state";
 
-/** 한 번에 읽는 `event` 행의 수입니다. 읽기 트랜잭션을 짧게 유지합니다. */
+/**
+ * 한 번에 읽는 `event` 행의 수입니다. 읽기 트랜잭션을 짧게 유지합니다.
+ * 이 수만큼의 행이 만든 Transport Unit이 모두 확정되어야 다음 행을 읽으므로, 확정되지 않은 것의 상한도 이 수입니다.
+ */
 export const DEFAULT_BATCH_SIZE = 100;
 /** parentID를 따라 올라가는 최대 깊이입니다. */
 const MAX_DEPTH = 64;
@@ -30,7 +33,8 @@ export interface CollectorOptions {
     readonly dbPath: string;
     readonly statePath: string;
     readonly state: PluginState;
-    readonly submit: (unit: PluginTransportUnit) => void;
+    /** Transport Unit을 Daemon에 넘기고, Daemon이 처리를 끝내면 그 결과로 이행합니다. */
+    readonly submit: (unit: PluginTransportUnit) => Promise<SubmitResult>;
     readonly logger: PluginLogger;
     readonly batchSize?: number;
     /** 수집을 멈춰야 하면 true를 돌려줍니다. */
@@ -38,8 +42,13 @@ export interface CollectorOptions {
 }
 
 export interface Collector {
-    /** 저장한 위치 다음부터 각 session의 `event_sequence` 값까지 수집합니다. */
+    /**
+     * 저장한 위치 다음부터 각 session의 `event_sequence` 값까지 수집합니다.
+     * 위치는 Daemon이 Transport Unit을 받았다고(accepted, rejected) 확정한 뒤에만 옮기고 저장합니다.
+     */
     collect(): Promise<void>;
+    /** Daemon의 결과를 기다리는 중이면 기다림을 끝냅니다. 확정되지 않은 구간은 저장하지 않습니다. */
+    interrupt(): void;
     close(): void;
 }
 
@@ -52,6 +61,8 @@ export function createCollector(options: CollectorOptions): Collector {
     /** 같은 문제를 주기마다 되풀이해 기록하지 않도록 마지막으로 기록한 문제입니다. */
     let reported: string | undefined;
     const unresolved = new Set<string>();
+    /** Daemon의 결과를 기다리는 중이면 그 기다림을 끝내는 함수입니다. */
+    let interruptWait: (() => void) | undefined;
 
     function report(problem: string | undefined, details?: Record<string, string>): void {
         if (problem === reported) return;
@@ -140,7 +151,20 @@ export function createCollector(options: CollectorOptions): Collector {
                 }
                 return [...parts.values()];
             },
+            warn(message, details) {
+                logger.warn(message, { aggregate, ...details });
+            },
         };
+    }
+
+    /** 결과가 모두 확정될 때까지 기다립니다. interrupt가 오면 undefined를 돌려줍니다. */
+    function untilSettled(results: Promise<SubmitResult[]>): Promise<SubmitResult[] | undefined> {
+        return new Promise<SubmitResult[] | undefined>((resolve) => {
+            interruptWait = () => resolve(undefined);
+            results.then(resolve);
+        }).finally(() => {
+            interruptWait = undefined;
+        });
     }
 
     function save(): void {
@@ -151,11 +175,16 @@ export function createCollector(options: CollectorOptions): Collector {
         }
     }
 
+    /**
+     * session의 저장한 위치 다음부터 upTo까지 batch마다 읽어 넘깁니다.
+     * batch의 Transport Unit이 모두 확정되어야 그 batch의 끝까지 위치를 옮겨 저장합니다. 하나라도 보내지 못했으면
+     * 저장하지 않고 돌아갑니다. 다음 수집이 같은 위치부터 다시 읽으며, 이미 받은 Transport Unit은 Main Server가 걸러냅니다.
+     */
     async function collectSession(
         connection: Database,
         aggregate: string,
         upTo: number,
-        session: AgentState,
+        saved: AgentState,
     ): Promise<void> {
         const identity = resolve(connection, aggregate);
         if (identity === undefined) {
@@ -177,29 +206,46 @@ export function createCollector(options: CollectorOptions): Collector {
             "SELECT title FROM session WHERE id = ?",
         );
         const convertDeps = deps(connection, aggregate);
+        // 마지막으로 저장한 상태입니다. 배치가 확정될 때마다 그 배치의 결과로 바꿉니다.
+        let committed = saved;
         for (;;) {
-            const rows = read.all(aggregate, session.seq, upTo, batchSize);
-            // 제목은 바뀌므로 캐시하지 않고, 읽은 만큼 넘길 때마다 Main Agent session의 지금 제목을 읽습니다.
-            const title = rows.length === 0 ? null : readTitle.get(identity.sessionId)?.title;
+            if (options.stopping()) return;
+            // 변환은 복사본에서 하고, 확정된 뒤에만 state에 넣습니다.
+            // 변환이 속성을 지울 수 있으므로(delete state.step) 병합하지 않고 통째로 바꿉니다.
+            const working = structuredClone(committed);
+            const rows = read.all(aggregate, working.seq, upTo, batchSize);
+            if (rows.length === 0) return;
+            // 제목은 바뀌므로 캐시하지 않고, batch를 넘길 때마다 Main Agent session의 지금 제목을 읽습니다.
+            const title = readTitle.get(identity.sessionId)?.title;
+            const results: Promise<SubmitResult>[] = [];
             for (const row of rows) {
                 if (options.stopping()) return;
-                const conversion = convert(row, session, convertDeps);
+                const conversion = convert(row, working, convertDeps);
                 if (conversion.kind === "unit") {
-                    options.submit({
-                        session: {
-                            id: identity.sessionId,
-                            ...(identity.cwd === undefined ? {} : { cwd: identity.cwd }),
-                            ...(title ? { title } : {}),
-                        },
-                        agent: {
-                            id: aggregate,
-                            ...(identity.parentId === undefined
-                                ? {}
-                                : { parent_id: identity.parentId }),
-                        },
-                        turn: conversion.turn,
-                        events: conversion.events,
-                    });
+                    const submitUnit = (
+                        turn: typeof conversion.turn,
+                        events: PluginTransportUnit["events"],
+                    ) =>
+                        options
+                            .submit({
+                                session: {
+                                    id: identity.sessionId,
+                                    ...(identity.cwd === undefined ? {} : { cwd: identity.cwd }),
+                                    ...(title ? { title } : {}),
+                                },
+                                agent: {
+                                    id: aggregate,
+                                    ...(identity.parentId === undefined
+                                        ? {}
+                                        : { parent_id: identity.parentId }),
+                                },
+                                turn,
+                                events,
+                            })
+                            .catch((): SubmitResult => "abandoned");
+                    if (conversion.before !== undefined)
+                        results.push(submitUnit(conversion.before.turn, conversion.before.events));
+                    results.push(submitUnit(conversion.turn, conversion.events));
                 } else if (conversion.kind === "invalid") {
                     logger.warn("skipped an OpenCode record that cannot be interpreted", {
                         sessionId: aggregate,
@@ -209,8 +255,21 @@ export function createCollector(options: CollectorOptions): Collector {
                         reason: conversion.reason,
                     });
                 }
-                session.seq = row.seq;
+                working.seq = row.seq;
             }
+            if (options.stopping()) return;
+            const settled = await untilSettled(Promise.all(results));
+            if (settled === undefined) return;
+            const unsent = settled.filter((result) => result === "abandoned").length;
+            if (unsent > 0) {
+                logger.warn("the daemon did not take some units; they will be submitted again", {
+                    sessionId: aggregate,
+                    count: unsent,
+                });
+                return;
+            }
+            state.sessions[aggregate] = working;
+            committed = working;
             save();
             if (rows.length < batchSize) return;
             // 다른 일(Transport Unit 전송 등)이 이어서 실행될 수 있게 이벤트 루프에 양보합니다.
@@ -261,6 +320,9 @@ export function createCollector(options: CollectorOptions): Collector {
                 if (session.seq >= upTo) continue;
                 await collectSession(connection, aggregate, upTo, session);
             }
+        },
+        interrupt() {
+            interruptWait?.();
         },
         close() {
             closeDb();
