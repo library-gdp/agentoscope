@@ -246,22 +246,6 @@ pre,
 
 /* Session Graph */
 
-.graph-page.with-detail {
-    margin-right: min(42vw, 640px);
-}
-
-.graph-header {
-    border-bottom: 1px solid var(--line);
-    padding-bottom: 8px;
-    margin-bottom: 8px;
-}
-
-.header-top {
-    display: flex;
-    gap: 12px;
-    align-items: center;
-}
-
 .graph {
     display: flex;
     flex-direction: column;
@@ -293,29 +277,6 @@ pre,
 
 .row:focus-visible {
     outline: 2px solid var(--accent);
-}
-
-/* 세로 순서 고르기 */
-
-.order {
-    display: flex;
-    gap: 8px;
-    align-items: center;
-    border: none;
-    padding: 0;
-    margin: 0;
-}
-
-.order legend {
-    float: left;
-    padding: 0 6px 0 0;
-    color: var(--muted);
-}
-
-.order label {
-    display: flex;
-    gap: 2px;
-    align-items: center;
 }
 
 /* Lane과 Node, Edge를 그리는 Rail */
@@ -493,33 +454,9 @@ pre,
     fill: var(--bar-cache-write);
 }
 
-.agents ul {
-    list-style: none;
-    padding: 0;
-}
-
-.agents li {
-    display: flex;
-    gap: 12px;
-    align-items: center;
-    padding: 2px 0;
-}
-
-.lane-swatch {
-    width: 10px;
-    height: 10px;
-    border-radius: 2px;
-}
-
-.badge {
-    font-size: 12px;
-    color: var(--muted);
-}
-
 .tooltip {
     position: fixed;
     z-index: 10;
-    max-width: 480px;
     padding: 6px 8px;
     background: var(--tooltip-bg);
     color: var(--tooltip-fg);
@@ -530,65 +467,621 @@ pre,
     pointer-events: none;
 }
 
-/* Detail Panel */
+/* Session 상세 화면 */
 
-.detail-panel {
-    position: fixed;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    width: min(42vw, 640px);
-    overflow: auto;
-    background: var(--panel);
-    border-left: 1px solid var(--line);
-    padding: 8px 16px;
+.graph-page {
+    --gutter: clamp(16px, 2.6vw, 52px);
+    --canvas: light-dark(#f5f7fb, #101216);
+    --secondary: light-dark(#58667c, #acb6c7);
+    --blue: light-dark(#245bd4, #91b6ff);
+    --border: light-dark(#d7dde7, #39404d);
+    --shadow: 0 2px 4px light-dark(#1c315208, #0002);
+
+    padding: 0 var(--gutter) 32px;
     box-sizing: border-box;
+    min-height: 100dvh;
+    background: var(--canvas);
 }
 
-.detail-panel header {
+.ui-icon {
+    flex: none;
+}
+
+.graph-page :is(button, a):focus-visible,
+.order label:has(:focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+.graph-page .theme-toggle,
+.action,
+.copy-button,
+.close-button,
+.tool-link {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--fg);
+    font:
+        550 12px / 1.4 system-ui,
+        sans-serif;
+    padding: 0 11px;
+    height: 32px;
+    border-radius: 7px;
+    box-shadow: var(--shadow);
+    cursor: pointer;
+}
+
+.graph-page .theme-toggle:hover,
+.action:hover,
+.copy-button:hover,
+.close-button:hover,
+.tool-link {
+    background: var(--select);
+    color: var(--blue);
+    border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
+}
+
+.copy-button,
+.close-button {
+    position: relative;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border-color: transparent;
+    box-shadow: none;
+    color: var(--secondary);
+}
+
+.copy-button [role="status"]:not(:empty) {
+    position: absolute;
+    right: 0;
+    top: 100%;
+    z-index: 1;
+    background: var(--tooltip-bg);
+    color: var(--tooltip-fg);
+    white-space: nowrap;
+    padding: 4px 8px;
+    border-radius: 5px;
+}
+
+.session-nav,
+.brand,
+.session-heading,
+.agent-tag,
+.session-context,
+.session-context > span,
+.session-stats,
+.surface-header,
+.surface-header h2,
+.order,
+.order label,
+.lane-picker,
+.lane-options button {
     display: flex;
-    justify-content: space-between;
     align-items: center;
 }
 
-.detail-panel dl {
+.session-nav {
+    margin: 0 calc(-1 * var(--gutter));
+    padding: 0 var(--gutter);
+    height: 56px;
+    gap: 8px;
+    background: var(--bg);
+    border-bottom: 1px solid var(--line);
+    color: var(--secondary);
+    font-size: 13px;
+}
+
+.back-link {
+    flex: none;
+    font-weight: 550;
+    text-decoration: none;
+}
+
+.back-link:hover {
+    color: var(--blue);
+}
+
+.brand {
+    gap: 9px;
+    padding-right: 20px;
+    margin-right: 12px;
+    border-right: 1px solid var(--line);
+    font-size: 16px;
+    color: var(--fg);
+    letter-spacing: -0.04em;
+    font-weight: 700;
+}
+
+.brand svg {
+    padding: 5px;
+    width: 18px;
+    height: 18px;
+    border-radius: 8px;
+    background: #275fe3;
+    color: white;
+}
+
+.session-nav code,
+.detail-panel header code {
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    overflow: hidden;
+    color: var(--secondary);
+    font-size: 12px;
+}
+
+.session-overview {
     display: grid;
-    grid-template-columns: max-content 1fr;
-    gap: 2px 12px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 9px 24px;
+    margin: 26px 0;
+    overflow-wrap: anywhere;
 }
 
-.detail-panel dt {
-    color: var(--muted);
+.session-heading {
+    gap: 10px;
+    flex-wrap: wrap;
 }
 
-.detail-panel dd {
+.session-heading h1 {
+    font-size: clamp(20px, 2vw, 26px);
+    line-height: 1.25;
+    letter-spacing: -0.035em;
     margin: 0;
 }
 
-.body {
-    white-space: pre-wrap;
-    word-break: break-word;
-    background: var(--bg);
+.agent-tag {
+    color: var(--blue);
+    background: var(--select);
+    border-radius: 6px;
+    gap: 4px;
+    padding: 3px 7px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.session-context {
+    gap: 8px 18px;
+    flex-wrap: wrap;
+    font-size: 13px;
+    color: var(--secondary);
+}
+
+.session-context > span {
+    gap: 6px;
+}
+
+.session-stats {
+    grid-area: 1 / 2 / span 2;
+    gap: clamp(14px, 2vw, 36px);
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+}
+
+.session-stats > div:nth-child(3) {
+    border-left: 1px solid var(--border);
+    padding-left: clamp(14px, 2vw, 36px);
+}
+
+.session-stats dt {
+    color: var(--secondary);
+    font-weight: 500;
+    font-size: 12px;
+}
+
+.session-stats dd {
+    font-size: 20px;
+    letter-spacing: -0.025em;
+    font-weight: 650;
+    margin: 3px 0 0;
+}
+
+.session-workspace {
+    display: flex;
+    align-items: flex-start;
+    gap: 18px;
+}
+
+.history-column {
+    flex: 1;
+    min-width: 0;
+    container-type: inline-size;
+}
+
+.surface {
     border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--bg);
+    box-shadow: var(--shadow);
+}
+
+.surface-header {
+    gap: 12px;
+    min-height: 56px;
+    padding: 0 20px;
+    border-bottom: 1px solid var(--line);
+}
+
+.surface-header h2 {
+    flex: none;
+    gap: 9px;
+    margin: 0;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+}
+
+.surface-header h2 svg {
+    color: var(--blue);
+    height: 19px;
+    width: 19px;
+}
+
+.order {
+    margin: 0 0 0 auto;
+    border-radius: 9px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    padding: 2px;
+    gap: 2px;
+}
+
+.order label {
+    position: relative;
+    gap: 6px;
+    padding: 0 11px;
+    height: 28px;
+    color: var(--secondary);
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 550;
+    cursor: pointer;
+}
+
+.order input {
+    position: absolute;
+    opacity: 0;
+    inset: 0;
+    margin: 0;
+    cursor: pointer;
+}
+
+.order label:hover {
+    color: var(--fg);
+}
+
+.order label:has(:checked) {
+    background: var(--bg);
+    color: var(--blue);
+    box-shadow:
+        0 1px 4px #162f551f,
+        0 0 0 1px var(--line);
+}
+
+.graph-scroll {
+    overflow-x: auto;
+    padding: 14px 20px 18px;
+}
+
+.graph-scroll .graph {
+    min-width: 630px;
+}
+
+/* Subagent의 Lane을 따로 열 때만 목록을 보입니다. */
+.lane-picker,
+.lane-options button {
+    background: transparent;
+    color: inherit;
+    border: none;
+    padding: 0;
+    gap: 4px;
+    font: inherit;
+    cursor: pointer;
+    border-radius: 6px;
+}
+
+.lane-picker .ui-icon {
+    transform: rotate(90deg);
+    color: var(--blue);
+}
+
+.lane-picker:hover,
+.lane-picker:has(+ :popover-open) {
+    color: var(--blue);
+}
+
+.lane-options {
+    box-sizing: border-box;
+    width: min(340px, 94vw);
+    max-height: 45dvh;
     padding: 6px;
-    max-height: 60vh;
+    color: var(--fg);
+    font-size: 12px;
+    font-weight: 500;
+    box-shadow: 0 6px 24px #09163326;
+}
+
+@supports (position-area: bottom) {
+    .lane-options {
+        position-area: bottom;
+        position-try-fallbacks: flip-block;
+        margin: 6px 10px;
+    }
+}
+
+.lane-options button {
+    width: 100%;
+    padding: 10px;
+    white-space: nowrap;
+}
+
+.lane-options button code {
+    margin-right: auto;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.lane-options button:hover,
+.lane-options button[aria-pressed="true"] {
+    color: var(--blue);
+    background: var(--select);
+}
+
+/* Detail Panel */
+
+.detail-panel[open] {
+    display: flex;
+    flex-direction: column;
+    position: sticky;
+    top: 16px;
+    width: min(40vw, 640px);
+    box-sizing: border-box;
+    min-width: 0;
+    padding: 0;
+    margin: 0;
+    max-height: calc(100dvh - 32px);
+    overflow: hidden;
+    color: var(--fg);
+    font-size: 13px;
+}
+
+.detail-panel:modal {
+    position: fixed;
+    inset: 0;
+    width: min(94vw, 640px);
+    margin: auto;
+}
+
+.detail-panel::backdrop {
+    background: #0d182a70;
+}
+
+body:has(.detail-panel:modal) {
+    overflow: hidden;
+}
+
+.close-button {
+    margin-left: auto;
+}
+
+.detail-panel .close-button svg {
+    width: 20px;
+    height: 20px;
+}
+
+.detail-content {
+    padding: 0 20px 20px;
+    overflow: auto;
+    overflow-wrap: anywhere;
+    line-height: 1.55;
+}
+
+.detail-content dl {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 7px 20px;
+    margin: 0;
+    padding: 16px 0;
+    border-bottom: 1px solid var(--line);
+    font-variant-numeric: tabular-nums;
+}
+
+.detail-content dt {
+    color: var(--secondary);
+}
+
+.detail-content dt::first-letter {
+    text-transform: uppercase;
+}
+
+.detail-content dd {
+    margin: 0;
+}
+
+.detail-content h3 {
+    margin: 20px 0 9px;
+    text-transform: none;
+    font-size: 14px;
+    color: var(--fg);
+}
+
+.text-block {
+    position: relative;
+    margin: 5px 0 10px;
+}
+
+.text-block .copy-button {
+    position: absolute;
+    right: 5px;
+    top: 5px;
+    background: transparent;
+}
+
+.body {
+    margin: 0;
+    white-space: pre-wrap;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 11px 40px 11px 12px;
+    max-height: 55dvh;
     overflow: auto;
 }
 
-.block-type {
+.block-type,
+.input-note {
     font-size: 12px;
-    color: var(--muted);
+    color: var(--secondary);
+}
+
+.tool-link {
+    padding: 0 4px 0 8px;
+    gap: 0;
+    height: 24px;
+    margin-left: 4px;
+    box-shadow: none;
+}
+
+.tool-link:hover {
+    text-decoration: underline;
+}
+
+.input-note {
+    margin: 0 0 12px;
+}
+
+.action.primary {
+    height: 36px;
+    color: white;
+    background: #275fe3;
+    border-color: transparent;
+    font-size: 13px;
+}
+
+.action.primary:hover {
+    background: #204fc0;
 }
 
 .input-items {
-    padding-left: 20px;
+    list-style: none;
+    margin: 0;
+    padding: 0;
 }
 
-.link {
-    border: none;
-    background: none;
-    color: var(--accent);
-    cursor: pointer;
-    padding: 0;
+.input-items button[aria-expanded] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 6px;
+    width: 100%;
+    background: transparent;
+    color: var(--fg);
     font: inherit;
+    font-weight: 550;
+    border: none;
+    border-top: 1px solid var(--line);
+    cursor: pointer;
+    padding: 11px 3px;
+}
+
+.input-items button[aria-expanded]:hover {
+    background: var(--panel);
+}
+
+.input-items button[aria-expanded="true"] svg {
+    transform: rotate(90deg);
+}
+
+.input-items span.muted {
+    font-weight: 400;
+    font-size: 12px;
+    margin-left: auto;
+}
+
+/* 좁은 창과 Detail Panel을 열었을 때 */
+
+@media (max-width: 1150px) {
+    .session-overview {
+        grid-template-columns: minmax(0, 1fr);
+        margin: 20px 0;
+    }
+
+    .session-stats {
+        grid-area: auto;
+        margin-top: 8px;
+        gap: 5vw;
+    }
+}
+
+@media (max-width: 640px) {
+    .graph-page {
+        --gutter: 12px;
+    }
+
+    .brand {
+        display: none;
+    }
+
+    .session-heading {
+        gap: 6px;
+    }
+
+    .session-context {
+        font-size: 12px;
+    }
+
+    .session-stats {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 10px;
+    }
+
+    .session-stats > div:nth-child(3) {
+        border: none;
+        padding: 0;
+    }
+
+    .session-stats dd {
+        font-size: 16px;
+        margin: 0;
+    }
+
+    .surface-header {
+        padding: 0 12px;
+        gap: 8px;
+    }
+
+    .history-column > header {
+        flex-direction: column;
+        align-items: stretch;
+        padding-block: 12px;
+    }
+
+    .order {
+        margin: 0;
+    }
+
+    .order label {
+        flex: 1;
+        padding: 0 4px;
+        justify-content: center;
+    }
+
+    .detail-content,
+    .graph-scroll {
+        padding-inline: 12px;
+    }
+}
+
+@container (max-width: 680px) {
+    /* 화면이 좁아도 프롬프트가 보이도록 그래프 안에서 가로로 스크롤합니다. */
+    .graph-scroll .graph {
+        min-width: 760px;
+    }
 }

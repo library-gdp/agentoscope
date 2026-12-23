@@ -30,6 +30,15 @@ export function formatTime(us: number | undefined): string {
     )}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
 }
 
+/** 시작과 끝이 같은 날이면 날짜는 한 번만 보입니다. */
+export function formatTimeRange(start: number | undefined, end: number | undefined): string {
+    const from = formatTime(start);
+    const to = formatTime(end);
+    const sameDay =
+        start !== undefined && end !== undefined && from.slice(0, 10) === to.slice(0, 10);
+    return `${from} – ${sameDay ? to.slice(11) : to}`;
+}
+
 /** Duration입니다. 끝이 시작보다 앞이면 음수로 보이지 않고 시각이 거꾸로라고 표시합니다. */
 export function formatDuration(
     startUs: number | undefined,
@@ -57,15 +66,17 @@ export function contextSize(usage: TokenUsage | undefined): number | undefined {
     return parts.reduce<number>((sum, part) => sum + (part ?? 0), 0);
 }
 
+export function cacheTokens(usage: TokenUsage): number | undefined {
+    return usage.cacheReadTokens === undefined && usage.cacheWriteTokens === undefined
+        ? undefined
+        : (usage.cacheReadTokens ?? 0) + (usage.cacheWriteTokens ?? 0);
+}
+
 export function formatUsage(usage: TokenUsage | undefined): string {
     if (usage === undefined) return "not recorded";
-    const cache =
-        usage.cacheReadTokens === undefined && usage.cacheWriteTokens === undefined
-            ? undefined
-            : (usage.cacheReadTokens ?? 0) + (usage.cacheWriteTokens ?? 0);
     const parts = [
         `in ${formatCount(usage.inputTokens)}`,
-        `cache ${formatCount(cache)}`,
+        `cache ${formatCount(cacheTokens(usage))}`,
         `out ${formatCount(usage.outputTokens)}`,
     ];
     if (usage.reasoningTokens !== undefined)
