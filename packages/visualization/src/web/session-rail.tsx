@@ -213,6 +213,9 @@ const NODE_ICONS = {
     loading: "M-4.2 0 H-4 M-0.1 0 H0.1 M4 0 H4.2",
 } satisfies Record<Exclude<RailKind, "spawn" | "return" | "tool_call">, string>;
 
+const USB_ICON =
+    "M0 4 V-6.5 M-2 -4.5 L0 -6.5 L2 -4.5 M0 1 L-5 -2 V-3.5 M0 -0.7 L5 -2.8 V-4 M-6.5 -6.5 H-3.5 V-3.5 H-6.5 Z M5 -4 A1.4 1.4 0 1 1 5 -6.8 A1.4 1.4 0 1 1 5 -4 M0 4 A1.5 1.5 0 1 0 0 7 A1.5 1.5 0 1 0 0 4";
+
 const TOOL_ICONS: ReadonlyMap<string, string> = new Map([
     ["apply_patch", "M-6 -5 H0 M2 -5 H6 M4 -7 V-3 M-6 0 H6 M-6 5 H0 M2 5 H6 M4 3 V7"],
     ["bash", "M-7 -5.5 H7 V5.5 H-7 Z M-4 -2.5 L-1.5 0 L-4 2.5 M1.5 2.5 H4.5"],
@@ -220,12 +223,15 @@ const TOOL_ICONS: ReadonlyMap<string, string> = new Map([
     ["glob", "M0 -6.5 V6.5 M-5.5 -3.4 L5.5 3.4 M5.5 -3.4 L-5.5 3.4"],
     ["grep", "M2.8 2.8 L6.5 6.5 M4 -0.5 A4.5 4.5 0 1 1 -5 -0.5 A4.5 4.5 0 1 1 4 -0.5"],
     ["list", "M-7 5.5 V-5.5 H-2 L0 -3 H7 V5.5 Z M-3 1 H3"],
+    ["list_mcp_resource_templates", USB_ICON],
+    ["list_mcp_resources", USB_ICON],
     ["lsp", "M-4 -5 L-7 0 L-4 5 M4 -5 L7 0 L4 5 M2 -6 L-2 6"],
     [
         "question",
         "M-6.5 -6 H6.5 V3.5 H0 L-4 7 V3.5 H-6.5 Z M-1.5 -2.5 Q-0.5 -4.5 1 -3 Q2 -2 0 -0.5 M0 1.5 H0.1",
     ],
     ["read", "M0 -4 Q-3.5 -6.5 -7 -5 V4.5 Q-3.5 3 0 5.5 Q3.5 3 7 4.5 V-5 Q3.5 -6.5 0 -4 V5.5"],
+    ["read_mcp_resource", USB_ICON],
     ["skill", "M0 -6.5 L2 -2 L6.5 0 L2 2 L0 6.5 L-2 2 L-6.5 0 L-2 -2 Z"],
     [
         "task",
@@ -240,12 +246,14 @@ const TOOL_ICONS: ReadonlyMap<string, string> = new Map([
     ["write", "M1 6.5 H-5.5 V-6.5 H1 L5.5 -2 V0 M1 -6.5 V-2 H5.5 M2 4 H7 M4.5 1.5 V6.5"],
 ]);
 
+function toolIcon(name: string): string | undefined {
+    const key = name.toLowerCase();
+    return key.startsWith("mcp_") ? USB_ICON : TOOL_ICONS.get(key);
+}
+
 /** 전용 아이콘이 없는 도구는 이름에서 글자 두 개를 뽑아 표시합니다. */
 function toolMonogram(name: string): string {
-    const words = name
-        .replace(/^mcp__/i, "")
-        .replace(/(\p{Ll})(\p{Lu})/gu, "$1 $2")
-        .match(/[\p{L}\p{N}]+/gu);
+    const words = name.replace(/(\p{Ll})(\p{Lu})/gu, "$1 $2").match(/[\p{L}\p{N}]+/gu);
     const [first = "", second] = words ?? [];
     const initials = second === undefined ? first : (Array.from(first)[0] ?? "") + second;
     return Array.from(initials.toUpperCase()).slice(0, 2).join("") || "?";
@@ -266,7 +274,7 @@ function RailNode({
     if (kind === "spawn" || kind === "return") return null;
 
     const name = toolName ?? "";
-    const path = kind === "tool_call" ? TOOL_ICONS.get(name.toLowerCase()) : NODE_ICONS[kind];
+    const path = kind === "tool_call" ? toolIcon(name) : NODE_ICONS[kind];
     return (
         <g
             class="node-icon"
