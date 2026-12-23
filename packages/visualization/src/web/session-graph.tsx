@@ -558,6 +558,7 @@ export function SessionGraph({ session }: { readonly session: SessionRef }) {
                                     width={railWidth}
                                     signal={signal}
                                     color={colorOf(row.agentId)}
+                                    toolName={row.kind === "tool_call" ? row.call.name : undefined}
                                 />
                             )}
                             <span class="signal-mark" title={signal ? "Signal" : undefined}>

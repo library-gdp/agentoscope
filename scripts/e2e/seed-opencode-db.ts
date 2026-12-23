@@ -483,6 +483,20 @@ function seedOtherSession(opencode: FakeOpenCode): void {
         {
             tools: [
                 {
+                    part: "prt_e2e_docs_lookup",
+                    call: "call_e2e_docs_lookup",
+                    tool: "mcp__docs__lookup",
+                    input: { query: "README title" },
+                    output: "The project name is Blog.",
+                },
+                {
+                    part: "prt_e2e_issues_lookup",
+                    call: "call_e2e_issues_lookup",
+                    tool: "mcp__issues__lookup",
+                    input: { query: "README title typo" },
+                    output: "Issue 12 tracks the typo.",
+                },
+                {
                     part: "prt_e2e_edit2",
                     call: "call_e2e_edit2",
                     tool: "edit",
