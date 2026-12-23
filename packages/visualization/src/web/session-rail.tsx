@@ -190,7 +190,7 @@ export function RailCell({
             {rail.kind === "tool_call" && (
                 <path
                     class="edge-request"
-                    d={`M${rail.ownX},0 L${rail.ownX},${MID - 7} Q${rail.ownX},${MID} ${rail.ownX + 7},${MID} L${rail.nodeX - 3},${MID}`}
+                    d={`M${rail.ownX},0 V${MID - 4} Q${rail.ownX},${MID} ${rail.ownX + 4},${MID} H${rail.nodeX}`}
                     style={{ stroke: color }}
                 />
             )}
@@ -200,7 +200,20 @@ export function RailCell({
     );
 }
 
-/** Node의 모양입니다. 종류마다 다릅니다(색만으로 구분하지 않습니다). */
+/** 행의 Lane과 Node 중심을 맞추기 위해 아이콘은 원점 기준으로 그립니다. */
+const NODE_ICONS = {
+    turn: "M-6.5 -5 H6.5 V4 H-1.5 L-5 7 V4 H-6.5 Z M-3 -1 H3",
+    llm_call:
+        "M-4.5 -4.5 H4.5 V4.5 H-4.5 Z M-2 -4.5 V-7 M2 -4.5 V-7 M-2 4.5 V7 M2 4.5 V7 M-4.5 -2 H-7 M-4.5 2 H-7 M4.5 -2 H7 M4.5 2 H7 M-1.5 -1.5 H1.5 V1.5 H-1.5 Z",
+    tool_call:
+        "M6.4 -3.7 A4 4 0 0 1 1.3 1.4 L-3.7 6.4 A1.9 1.9 0 0 1 -6.4 3.7 L-1.4 -1.3 A4 4 0 0 1 3.7 -6.4 L1 -3.7 L3.7 -1 Z",
+    compaction: "M-6 0 H6 M0 -7 V-2.5 M-2.5 -5 L0 -2.5 L2.5 -5 M0 7 V2.5 M-2.5 5 L0 2.5 L2.5 5",
+    interrupt: "M-2.7 -6.5 H2.7 L6.5 -2.7 V2.7 L2.7 6.5 H-2.7 L-6.5 2.7 V-2.7 Z M-2 -2 H2 V2 H-2 Z",
+    gap: "M-1.6 -1.9 A1.6 1.6 0 1 1 1 -0.6 Q0 0.1 0 1 M0 3.1 H0.1",
+    loading: "M-4.2 0 H-4 M-0.1 0 H0.1 M4 0 H4.2",
+} satisfies Record<Exclude<RailKind, "spawn" | "return">, string>;
+
+/** Node의 종류를 색과 함께 아이콘으로 표시합니다. */
 function RailNode({
     kind,
     x,
@@ -210,59 +223,17 @@ function RailNode({
     readonly x: number;
     readonly color: string;
 }) {
-    switch (kind) {
-        // Prompt는 Turn의 머리이므로 테두리를 두른 큰 Node로 그립니다.
-        case "turn":
-            return (
-                <>
-                    <circle class="node-ring" cx={x} cy={MID} r="6.5" style={{ stroke: color }} />
-                    <circle class="node-fill" cx={x} cy={MID} r="3" style={{ fill: color }} />
-                </>
-            );
-        case "llm_call":
-            return <circle class="node-fill" cx={x} cy={MID} r="5" style={{ fill: color }} />;
-        case "tool_call":
-            return (
-                <rect
-                    class="node-fill"
-                    x={x - 3.5}
-                    y={MID - 3.5}
-                    width="7"
-                    height="7"
-                    rx="1.5"
-                    style={{ fill: color }}
-                />
-            );
-        // Compaction은 Lane을 가로지르는 경계선 위의 마름모입니다.
-        case "compaction":
-            return (
-                <path
-                    class="node-fill"
-                    d={`M${x},${MID - 5} L${x + 5},${MID} L${x},${MID + 5} L${x - 5},${MID} Z`}
-                    style={{ fill: color }}
-                />
-            );
-        case "interrupt":
-            return (
-                <path
-                    class="node-interrupt"
-                    d={`M${x - 4.5},${MID - 4.5} L${x + 4.5},${MID + 4.5} M${x + 4.5},${MID - 4.5} L${x - 4.5},${MID + 4.5}`}
-                />
-            );
-        case "gap":
-            return (
-                <circle
-                    class="node-hollow dashed"
-                    cx={x}
-                    cy={MID}
-                    r="4.5"
-                    style={{ stroke: color }}
-                />
-            );
-        case "loading":
-            return <circle class="node-hollow" cx={x} cy={MID} r="3.5" style={{ stroke: color }} />;
-        // Spawn, Return은 Node 없이 곡선만 그립니다.
-        default:
-            return null;
-    }
+    if (kind === "spawn" || kind === "return") return null;
+
+    return (
+        <g
+            class="node-icon"
+            transform={`translate(${x} ${MID})`}
+            style={{ color: kind === "interrupt" ? "var(--signal)" : color }}
+        >
+            <circle class="node-icon-backdrop" r="7.5" />
+            {kind === "gap" && <circle class="node-icon-gap" r="6.5" />}
+            <path d={NODE_ICONS[kind]} />
+        </g>
+    );
 }
