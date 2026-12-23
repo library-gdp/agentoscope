@@ -200,7 +200,7 @@ export function SessionGraph({ session }: { readonly session: SessionRef }) {
     const [shownLanes, setShownLanes] = useState<ReadonlySet<string>>(new Set());
     const [order, setOrder] = useState<Order>("chronological");
     const [selection, setSelection] = useState<Selection>();
-    const [hovered, setHovered] = useState<{ row: Row; top: number; left: number }>();
+    const [hovered, setHovered] = useState<{ row: Row; bounds: DOMRect }>();
     const [error, setError] = useState<unknown>();
     const requested = useRef(new Set<string>());
 
@@ -872,28 +872,39 @@ function totalTokens(usage: {
 function showTooltip(
     element: EventTarget | null,
     row: Row,
-    set: (value: { row: Row; top: number; left: number }) => void,
+    set: (value: { row: Row; bounds: DOMRect }) => void,
 ) {
     if (!(element instanceof HTMLElement)) return;
-    const rect = element.getBoundingClientRect();
-    set({ row, top: rect.bottom + 4, left: rect.left + 40 });
+    set({ row, bounds: element.getBoundingClientRect() });
 }
 
 function Tooltip({
     row,
-    top,
-    left,
+    bounds,
     agents,
 }: {
     readonly row: Row;
-    readonly top: number;
-    readonly left: number;
+    readonly bounds: DOMRect;
     readonly agents: ReadonlyMap<string, AgentSummary>;
 }) {
     const lines = tooltipLines(row, agents);
     if (lines.length === 0) return null;
+    // 행 위아래 중 여유가 큰 쪽에 놓습니다. 가로 스크롤로 행이 화면 왼쪽을 벗어날 수 있습니다.
+    const left = Math.max(8, bounds.left + 40);
+    const position =
+        bounds.top > window.innerHeight - bounds.bottom
+            ? { bottom: `${window.innerHeight - bounds.top + 4}px` }
+            : { top: `${bounds.bottom + 4}px` };
     return (
-        <div class="tooltip" role="tooltip" style={{ top, left }}>
+        <div
+            class="tooltip"
+            role="tooltip"
+            style={{
+                ...position,
+                left: `${left}px`,
+                maxWidth: `min(480px, calc(100vw - ${left + 24}px))`,
+            }}
+        >
             {lines.map((line) => (
                 <div key={line}>{line}</div>
             ))}
