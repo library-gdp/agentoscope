@@ -434,7 +434,7 @@ export function SessionGraph({ session }: { readonly session: SessionRef }) {
     if (error !== undefined && detail === undefined) {
         return (
             <main class="graph-page">
-                <a href="#/">&lt; Sessions</a>
+                <a href="#/">&lt; Dashboard</a>
                 <ErrorMessage error={error} />
             </main>
         );
@@ -473,7 +473,7 @@ export function SessionGraph({ session }: { readonly session: SessionRef }) {
         <main class={`graph-page ${selection === undefined ? "" : "with-detail"}`}>
             <header class="graph-header">
                 <div class="header-top">
-                    <a href="#/">&lt; Sessions</a>
+                    <a href="#/">&lt; Dashboard</a>
                     <ThemeToggle />
                 </div>
                 <h1 title={`Session ID: ${detail.sessionId}`}>

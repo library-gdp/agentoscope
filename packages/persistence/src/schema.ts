@@ -138,4 +138,8 @@ CREATE TABLE derivation (
 export const MIGRATION_V2 = "ALTER TABLE session ADD COLUMN title TEXT;";
 
 /** 스키마 버전을 하나씩 올리는 SQL입니다. 길이가 이 코드가 아는 최신 스키마 버전입니다. */
-export const MIGRATIONS: readonly string[] = [SCHEMA_V1, MIGRATION_V2];
+export const MIGRATIONS: readonly string[] = [
+    SCHEMA_V1,
+    MIGRATION_V2,
+    "ALTER TABLE session ADD COLUMN project_root TEXT;",
+];

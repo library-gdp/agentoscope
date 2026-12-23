@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { statSync } from "node:fs";
+import { mkdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { hostname } from "node:os";
 import { join } from "node:path";
+import type { ProjectSummary } from "@agentoscope/core";
 import {
     CONNECTION_FILE,
     loginUrl,
@@ -27,7 +29,7 @@ afterEach(async () => {
 });
 
 async function serve() {
-    const { server } = await start();
+    const { server, dataFile } = await start();
     await sendTurn(
         server,
         "u/1",
@@ -55,7 +57,7 @@ async function serve() {
             headers: { cookie, ...headers },
             redirect: "manual",
         });
-    return { visualization, stateDirectory, connection, cookie, get };
+    return { visualization, stateDirectory, connection, get, server, dataFile };
 }
 
 async function login(url: string): Promise<string> {
@@ -150,6 +152,76 @@ describe("visualization server", () => {
         ]) {
             expect({ path, status: (await get(path)).status }).toEqual({ path, status: 404 });
         }
+    });
+
+    test("groups worktrees, pages sessions and retains project identity after a worktree is removed", async () => {
+        const { get, server, dataFile } = await serve();
+        const directory = realpathSync(temporaryDirectory());
+        const root = join(directory, "project #1");
+        const worktree = join(directory, "free-standing-worktree");
+        const gitDir = join(root, ".git", "worktrees", "linked");
+        const cwd = join(worktree, "src");
+        const host = hostname();
+        mkdirSync(gitDir, { recursive: true });
+        mkdirSync(cwd, { recursive: true });
+        writeFileSync(join(worktree, ".git"), `gitdir: ${gitDir}\n`);
+        writeFileSync(join(gitDir, "commondir"), "../..\n");
+
+        for (const [index, path] of [root, cwd, cwd, root].entries()) {
+            const id = `project-${index}`;
+            await sendTurn(server, id, [user(id, index)], { sessionId: id, cwd: path, host });
+        }
+        await sendTurn(server, "remote", [user("remote", 4)], {
+            sessionId: "remote",
+            cwd,
+            host: "another-machine",
+        });
+        rmSync(worktree, { recursive: true });
+        const dashboard = (await (await get("/api/projects")).json()) as ProjectSummary[];
+        const project = dashboard.find((entry) => entry.path === root);
+        expect(project?.sessionCount).toBe(4);
+        expect(project?.sessions.map((session) => session.sessionId)).toEqual([
+            "project-3",
+            "project-2",
+            "project-1",
+        ]);
+        expect(dashboard.find((entry) => entry.host === "another-machine")?.path).toBe(cwd);
+        expect(dashboard.find((entry) => entry.path === undefined)?.sessionCount).toBe(1);
+
+        const detail = `/api/projects/${encodeURIComponent(project?.id ?? "")}/sessions`;
+        const page = (await (await get(`${detail}?limit=2&offset=2`)).json()) as ProjectSummary;
+        expect(page.sessionCount).toBe(4);
+        expect(page.sessions.map((session) => session.sessionId)).toEqual([
+            "project-1",
+            "project-0",
+        ]);
+        expect((await get(`${detail}?limit=0`)).status).toBe(400);
+        expect((await get("/api/projects/missing/sessions")).status).toBe(404);
+        const filtered = (await (
+            await get(`/api/projects?cwd=${encodeURIComponent(cwd)}`)
+        ).json()) as ProjectSummary[];
+        expect(filtered.find((entry) => entry.id === project?.id)?.sessionCount).toBe(2);
+
+        const reopened = await start(dataFile);
+        expect(
+            reopened.server.query.getProjectSessions(page.id, { limit: 10, offset: 0 })
+                ?.sessionCount,
+        ).toBe(4);
+    });
+
+    test("finds projects for previously recorded sessions when the database opens", async () => {
+        const { server, dataFile } = await start();
+        const root = realpathSync(temporaryDirectory());
+        const cwd = join(root, "src");
+        mkdirSync(cwd);
+        await sendTurn(server, "older", [user("older", 0)], { cwd, host: hostname() });
+        server.close();
+
+        mkdirSync(join(root, ".git"));
+        const reopened = await start(dataFile);
+        expect(reopened.server.query.listProjects({})).toMatchObject([
+            { path: root, sessionCount: 1, sessions: [{ cwd }] },
+        ]);
     });
 
     test("streams the LLM Call input one event per line", async () => {

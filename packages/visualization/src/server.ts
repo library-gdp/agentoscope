@@ -4,7 +4,7 @@
  */
 
 import { timingSafeEqual } from "node:crypto";
-import type { InputEvent, Logger, QueryApi } from "@agentoscope/core";
+import type { InputEvent, Logger, QueryApi, SessionCriteria } from "@agentoscope/core";
 import { type Context, Hono } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
 
@@ -69,18 +69,18 @@ export function createRoutes(options: RoutesOptions): Hono<Env> {
         if (limit === undefined || offset === undefined || limit < 1) {
             return c.json({ error: "limit and offset must be non-negative integers" }, 400);
         }
-        const agentKind = nonEmpty(c.req.query("agent"));
-        const cwd = nonEmpty(c.req.query("cwd"));
-        const host = nonEmpty(c.req.query("host"));
-        return c.json(
-            query.listSessions({
-                limit,
-                offset,
-                ...(agentKind === undefined ? {} : { agentKind }),
-                ...(cwd === undefined ? {} : { cwd }),
-                ...(host === undefined ? {} : { host }),
-            }),
-        );
+        return c.json(query.listSessions({ ...sessionCriteria(c), limit, offset }));
+    });
+
+    app.get("/api/projects", (c) => c.json(query.listProjects(sessionCriteria(c))));
+
+    app.get("/api/projects/:projectId/sessions", (c) => {
+        const limit = integerParam(c.req.query("limit"), DEFAULT_SESSION_PAGE_SIZE);
+        const offset = integerParam(c.req.query("offset"), 0);
+        if (limit === undefined || offset === undefined || limit < 1) {
+            return c.json({ error: "limit and offset must be non-negative integers" }, 400);
+        }
+        return found(c, query.getProjectSessions(c.req.param("projectId"), { limit, offset }));
     });
 
     const SESSION = "/api/sessions/:agentKind/:sessionId";
@@ -131,6 +131,17 @@ export function createRoutes(options: RoutesOptions): Hono<Env> {
 
 function found(c: Context<Env>, value: unknown) {
     return value === undefined ? c.json({ error: "not found" }, 404) : c.json(value);
+}
+
+function sessionCriteria(c: Context<Env>): SessionCriteria {
+    const agentKind = nonEmpty(c.req.query("agent"));
+    const cwd = nonEmpty(c.req.query("cwd"));
+    const host = nonEmpty(c.req.query("host"));
+    return {
+        ...(agentKind === undefined ? {} : { agentKind }),
+        ...(cwd === undefined ? {} : { cwd }),
+        ...(host === undefined ? {} : { host }),
+    };
 }
 
 function nonEmpty(value: string | undefined): string | undefined {

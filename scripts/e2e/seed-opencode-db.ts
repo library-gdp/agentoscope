@@ -10,7 +10,7 @@ import { isAbsolute } from "node:path";
 import { FakeOpenCode, type ToolCall } from "../../packages/plugin-opencode/test/opencode-db";
 
 /** 만드는 Session의 수입니다. serve.ts가 이 수만큼 수집될 때까지 기다립니다. */
-export const SEEDED_SESSIONS = 2;
+export const SEEDED_SESSIONS = 7;
 
 interface Usage {
     readonly input: number;
@@ -105,20 +105,47 @@ function llmCall(
     info({ finish, time: { created, completed: opencode.tick() } });
 }
 
-export function seed(path: string): void {
+export function seed(
+    path: string,
+    todoDirectory = "/work/todo-app",
+    todoWorktree = "/work/todo-app-worktree",
+): void {
     const opencode = new FakeOpenCode(path);
     try {
-        seedMainSession(opencode);
+        seedTodoSession(opencode, "tests", "Add tests for the Todo store", todoDirectory);
+        seedTodoSession(opencode, "sort", "Sort completed Todos", todoWorktree);
+        seedTodoSession(opencode, "filter", "Filter Todo items by status", todoDirectory);
+        seedMainSession(opencode, todoDirectory);
+        seedTodoSession(opencode, "shortcut", "Add a keyboard shortcut", todoWorktree);
+        seedTodoSession(opencode, "empty", "Improve the empty state", todoDirectory);
         seedOtherSession(opencode);
     } finally {
         opencode.close();
     }
 }
 
+function seedTodoSession(opencode: FakeOpenCode, name: string, title: string, directory: string) {
+    const session = `ses_e2e_todo_${name}`;
+    const user = `msg_e2e_todo_${name}_user`;
+    opencode.session(session, { directory });
+    opencode.user(session, user, title);
+    opencode.rename(session, title);
+    llmCall(
+        opencode,
+        session,
+        `msg_e2e_todo_${name}_answer`,
+        user,
+        { input: 200, output: 50 },
+        {
+            text: "Updated the Todo app and verified the change.",
+        },
+    );
+}
+
 /** Turn 여섯, Tool Call, Subagent(하나, 그리고 한꺼번에 띄운 셋), 실패한 Tool Call, Compaction, 중단된 Turn이 있는 Session입니다. */
-function seedMainSession(opencode: FakeOpenCode): void {
+function seedMainSession(opencode: FakeOpenCode, directory: string): void {
     const s = "ses_e2e_main";
-    opencode.session(s, { directory: "/work/todo-app" });
+    opencode.session(s, { directory });
 
     // Turn 1: Skill과 파일을 읽고 코드를 고친 뒤 테스트를 돌립니다.
     opencode.user(s, "msg_e2e_u1", "Add a `done` flag to the Todo type and update the tests.");

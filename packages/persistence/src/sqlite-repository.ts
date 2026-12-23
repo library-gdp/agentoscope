@@ -14,7 +14,9 @@ import type {
     EventSegment,
     IngestRecord,
     InputEvent,
+    ProjectSession,
     Repository,
+    SessionCriteria,
     SessionFilter,
     SessionRecord,
     SessionRef,
@@ -23,6 +25,7 @@ import type {
     StoredEventSlot,
     StoredLlmCall,
     StoredLlmCallFilter,
+    StoredProject,
     StoredSession,
     StoredToolCallInputPreview,
     StoredToolCallResultLength,
@@ -74,10 +77,20 @@ function usageSum(where: string): string {
             SELECT ${TOKEN_COLUMNS} FROM compaction WHERE ${where}))`;
 }
 
-const SESSION_SELECT = `SELECT s.pk AS pk, s.agent_kind AS agent_kind, s.session_id AS session_id,
+const SESSION_COLUMNS = `s.pk AS pk, s.agent_kind AS agent_kind, s.session_id AS session_id,
     s.title AS title, s.cwd AS cwd, s.host AS host,
-    (SELECT MIN(i.received_at_us) FROM ingest i WHERE i.session_pk = s.pk) AS first_received_at_us
-  FROM session s`;
+    (SELECT MIN(i.received_at_us) FROM ingest i WHERE i.session_pk = s.pk) AS first_received_at_us`;
+const SESSION_SELECT = `SELECT ${SESSION_COLUMNS} FROM session s`;
+
+const PROJECT_PATH = "COALESCE(s.project_root, NULLIF(s.cwd, ''))";
+const PROJECT_ID = `json_array(s.host, ${PROJECT_PATH})`;
+const SESSION_FILTERS = `($agent_kind IS NULL OR s.agent_kind = $agent_kind)
+    AND ($cwd IS NULL OR s.cwd = $cwd)
+    AND ($host IS NULL OR s.host = $host)`;
+const SESSION_START = `COALESCE(
+    (SELECT MIN(t.started_at_us) FROM agent a JOIN turn t ON t.agent_pk = a.pk
+      WHERE a.session_pk = listed.pk),
+    listed.first_received_at_us)`;
 
 const SQL = {
     // 쓰기
@@ -87,6 +100,10 @@ const SQL = {
         WHERE agent_kind = $agent_kind AND session_id = $session_id`,
     fillSessionCwd: "UPDATE session SET cwd = $value WHERE pk = $pk AND cwd IS NULL",
     fillSessionHost: "UPDATE session SET host = $value WHERE pk = $pk AND host IS NULL",
+    setProjectRoot: `UPDATE session SET project_root = $root
+        WHERE cwd = $cwd AND host IS $host AND project_root IS NULL`,
+    unresolvedProjectDirectories: `SELECT DISTINCT cwd, host FROM session
+        WHERE project_root IS NULL AND cwd IS NOT NULL`,
     setSessionTitle: "UPDATE session SET title = $value WHERE pk = $pk",
     insertAgent: `INSERT INTO agent (session_pk, agent_id) VALUES ($session_pk, $agent_id)
         ON CONFLICT (session_pk, agent_id) DO NOTHING`,
@@ -153,14 +170,26 @@ const SQL = {
 
     // 읽기
     listSessions: `SELECT * FROM (${SESSION_SELECT}
-            WHERE ($agent_kind IS NULL OR s.agent_kind = $agent_kind)
-              AND ($cwd IS NULL OR s.cwd = $cwd)
-              AND ($host IS NULL OR s.host = $host)) AS listed
-        ORDER BY COALESCE(
-            (SELECT MIN(t.started_at_us) FROM agent a JOIN turn t ON t.agent_pk = a.pk
-              WHERE a.session_pk = listed.pk),
-            listed.first_received_at_us) DESC, listed.pk DESC
+            WHERE ${SESSION_FILTERS} AND ($project_id IS NULL OR ${PROJECT_ID} = $project_id)
+        ) AS listed
+        ORDER BY ${SESSION_START} DESC, listed.pk DESC
         LIMIT $limit OFFSET $offset`,
+    listProjectPreviews: `WITH listed AS (
+        SELECT ${SESSION_COLUMNS}, ${PROJECT_ID} AS project_id, ${PROJECT_PATH} AS project_path
+        FROM session s
+        WHERE ${SESSION_FILTERS}
+      ), timed AS (
+        SELECT *, ${SESSION_START} AS project_sort_time FROM listed
+      ), ranked AS (
+        SELECT *,
+          row_number() OVER (PARTITION BY project_id ORDER BY project_sort_time DESC, pk DESC) AS rank,
+          count(*) OVER (PARTITION BY project_id) AS session_count
+        FROM timed
+      )
+      SELECT * FROM ranked WHERE rank <= 3 ORDER BY project_sort_time DESC, pk DESC`,
+    findProject: `SELECT ${PROJECT_ID} AS project_id, ${PROJECT_PATH} AS project_path,
+          s.host, count(*) AS session_count
+        FROM session s WHERE ${PROJECT_ID} = $project_id HAVING count(*) > 0`,
     findSession: `${SESSION_SELECT} WHERE s.agent_kind = $agent_kind AND s.session_id = $session_id`,
     findAgent: `SELECT pk, parent_agent_id FROM agent
         WHERE session_pk = $session_pk AND agent_id = $agent_id`,
@@ -296,6 +325,29 @@ interface SessionRow {
     readonly cwd: string | null;
     readonly host: string | null;
     readonly first_received_at_us: number;
+}
+
+interface ProjectRow {
+    readonly project_id: string;
+    readonly project_path: string | null;
+    readonly host: string | null;
+    readonly session_count: number;
+}
+
+function toStoredProject(row: ProjectRow): StoredProject {
+    return {
+        id: row.project_id,
+        sessionCount: row.session_count,
+        ...present({ path: row.project_path, host: row.host }),
+    };
+}
+
+function sessionCriteria(filter: SessionCriteria) {
+    return {
+        agent_kind: filter.agentKind ?? null,
+        cwd: filter.cwd ?? null,
+        host: filter.host ?? null,
+    };
 }
 
 interface TurnRow {
@@ -560,17 +612,39 @@ export class SqliteRepository implements Repository {
             .map((row) => ({ agentPk: row.agent_pk, turnId: row.turn_id }));
     }
 
-    listSessions(filter: SessionFilter): readonly StoredSession[] {
+    listSessions(filter: SessionFilter, projectId?: string): readonly StoredSession[] {
         return this.#db
             .query<SessionRow, Record<string, string | number | null>>(SQL.listSessions)
             .all({
-                agent_kind: filter.agentKind ?? null,
-                cwd: filter.cwd ?? null,
-                host: filter.host ?? null,
+                ...sessionCriteria(filter),
+                project_id: projectId ?? null,
                 limit: filter.limit,
                 offset: filter.offset,
             })
             .map(toStoredSession);
+    }
+
+    listProjectPreviews(filter: SessionCriteria): readonly ProjectSession[] {
+        return this.#db
+            .query<SessionRow & ProjectRow, ReturnType<typeof sessionCriteria>>(
+                SQL.listProjectPreviews,
+            )
+            .all(sessionCriteria(filter))
+            .map((row) => ({ ...toStoredSession(row), project: toStoredProject(row) }));
+    }
+
+    findProject(id: string): StoredProject | undefined {
+        const row = this.#db
+            .query<ProjectRow, { project_id: string }>(SQL.findProject)
+            .get({ project_id: id });
+        return row === null ? undefined : toStoredProject(row);
+    }
+
+    listUnresolvedProjectDirectories(): readonly { cwd: string; host?: string }[] {
+        return this.#db
+            .query<{ cwd: string; host: string | null }, []>(SQL.unresolvedProjectDirectories)
+            .all()
+            .map(({ cwd, host }) => ({ cwd, ...present({ host }) }));
     }
 
     findSession(ref: SessionRef): StoredSession | undefined {
@@ -870,6 +944,9 @@ export class SqliteRepository implements Repository {
                 if (fields.host !== undefined) {
                     run(SQL.fillSessionHost, { pk: sessionPk, value: fields.host });
                 }
+            },
+            setProjectRoot(cwd, host, root) {
+                run(SQL.setProjectRoot, { cwd, host: host ?? null, root });
             },
             setSessionTitle(sessionPk, title) {
                 run(SQL.setSessionTitle, { pk: sessionPk, value: title });

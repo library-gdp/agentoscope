@@ -128,7 +128,9 @@ pre,
 
 .filters {
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
+    margin: 12px 0 16px;
 }
 
 .filters input {
@@ -169,6 +171,77 @@ pre,
 .cwd,
 .host {
     color: var(--muted);
+}
+
+.projects {
+    display: grid;
+    gap: 14px;
+}
+
+.project-card {
+    min-width: 0;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--panel);
+}
+
+.project-header,
+.project-controls,
+.pagination {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 16px;
+}
+
+.project-header,
+.project-controls {
+    justify-content: space-between;
+}
+
+.project-header h2 {
+    margin: 0 0 4px;
+}
+
+.project-location {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    color: var(--muted);
+    overflow-wrap: anywhere;
+}
+
+.project-link,
+.pagination a {
+    color: var(--accent);
+}
+
+.project-card .sessions {
+    margin: 10px 0 0;
+}
+
+.project-card .session-card {
+    background: var(--bg);
+}
+
+.project-card .session-card:hover,
+.project-card .session-card:focus-visible {
+    border-color: var(--accent);
+}
+
+.project-page-heading {
+    margin: 16px 0;
+}
+
+.pagination [aria-disabled="true"] {
+    color: var(--muted);
+}
+
+.session-name,
+.cwd,
+.host {
+    overflow-wrap: anywhere;
 }
 
 /* Session Graph */

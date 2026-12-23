@@ -106,7 +106,7 @@ describe("main", () => {
             "daemon stopped",
         ]);
         const db = new Database(join(directory, "data", "agentoscope.db"), { readonly: true });
-        expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 2 });
+        expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 3 });
         expect(db.query("SELECT version FROM derivation").all()).toEqual([{ version: 2 }]);
         db.close();
     });

@@ -48,6 +48,8 @@ export interface IngestServiceOptions {
     readonly now?: () => number;
     /** 파생 데이터를 다시 만들 때 쓰기 트랜잭션 하나로 처리하는 Turn의 수입니다. */
     readonly rebuildBatchSize?: number;
+    /** 로컬 작업 디렉터리가 속한 Git 저장소를 찾습니다. */
+    readonly resolveProjectRoot?: (cwd: string, host: string | undefined) => string | undefined;
 }
 
 export function createIngestService(options: IngestServiceOptions): IngestService {
@@ -61,6 +63,7 @@ class DefaultIngestService implements IngestService {
     readonly #logger: Logger;
     readonly #now: () => number;
     readonly #rebuildBatchSize: number;
+    readonly #resolveProjectRoot: IngestServiceOptions["resolveProjectRoot"];
     #state: State = "not_ready";
 
     constructor(options: IngestServiceOptions) {
@@ -68,10 +71,20 @@ class DefaultIngestService implements IngestService {
         this.#logger = options.logger;
         this.#now = options.now ?? (() => Date.now() * 1000);
         this.#rebuildBatchSize = options.rebuildBatchSize ?? 200;
+        this.#resolveProjectRoot = options.resolveProjectRoot;
     }
 
     async prepare(): Promise<void> {
         if (this.#state !== "not_ready") throw new Error(`cannot prepare in state ${this.#state}`);
+        // 기존 DB에서 아직 확인하지 않은 작업 디렉터리를 시작할 때 채웁니다.
+        if (this.#resolveProjectRoot !== undefined) {
+            for (const { cwd, host } of this.#repository.listUnresolvedProjectDirectories()) {
+                const root = this.#resolveProjectRoot(cwd, host);
+                if (root !== undefined) {
+                    this.#repository.write((tx) => tx.setProjectRoot(cwd, host, root));
+                }
+            }
+        }
         const version = this.#repository.derivationVersion();
         if (version === DERIVATION_VERSION) {
             this.#state = "ready";
@@ -123,6 +136,12 @@ class DefaultIngestService implements IngestService {
                     ...(cwd === undefined ? {} : { cwd }),
                     ...(host === undefined ? {} : { host }),
                 });
+                const projectCwd = cwd ?? session.cwd;
+                const projectHost = host ?? session.host;
+                if (projectCwd !== undefined) {
+                    const root = this.#resolveProjectRoot?.(projectCwd, projectHost);
+                    if (root !== undefined) tx.setProjectRoot(projectCwd, projectHost, root);
+                }
             }
 
             const title = request.session.title;
