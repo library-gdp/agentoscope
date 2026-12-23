@@ -195,12 +195,15 @@ pre,
 }
 
 .row {
+    --row-background: var(--bg);
+
     display: flex;
     align-items: center;
     height: 26px;
     box-sizing: border-box;
     cursor: default;
     border-radius: 3px;
+    background: var(--row-background);
 }
 
 .row[tabindex="0"] {
@@ -208,11 +211,11 @@ pre,
 }
 
 .row:hover {
-    background: var(--panel);
+    --row-background: var(--panel);
 }
 
 .row.selected {
-    background: var(--select);
+    --row-background: var(--select);
 }
 
 .row:focus-visible {
@@ -271,25 +274,31 @@ pre,
     opacity: 0.55;
 }
 
-.node-ring {
+.node-icon {
     fill: none;
-    stroke-width: 2;
-}
-
-.node-hollow {
-    fill: var(--bg);
-    stroke-width: 1.5;
-}
-
-.node-hollow.dashed {
-    stroke-dasharray: 2 2;
-}
-
-.node-interrupt {
-    fill: none;
-    stroke: var(--signal);
-    stroke-width: 2;
+    stroke: currentColor;
+    stroke-width: 1.6;
     stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.node-icon-backdrop {
+    fill: var(--row-background);
+    stroke: none;
+}
+
+.node-icon-gap {
+    stroke-dasharray: 2 3;
+}
+
+.node-tool-monogram {
+    fill: currentColor;
+    stroke: none;
+    font:
+        700 8px ui-monospace,
+        monospace;
+    text-anchor: middle;
+    dominant-baseline: central;
 }
 
 .node-signal {

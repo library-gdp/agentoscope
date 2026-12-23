@@ -120,7 +120,7 @@ function seedMainSession(opencode: FakeOpenCode): void {
     const s = "ses_e2e_main";
     opencode.session(s, { directory: "/work/todo-app" });
 
-    // Turn 1: 파일을 읽고 고친 뒤 테스트를 돌립니다.
+    // Turn 1: Skill과 파일을 읽고 코드를 고친 뒤 테스트를 돌립니다.
     opencode.user(s, "msg_e2e_u1", "Add a `done` flag to the Todo type and update the tests.");
     // OpenCode처럼 첫 사용자 입력 뒤에 만든 제목을 기록합니다. ses_e2e_other는 제목을 두지 않습니다.
     opencode.rename(s, "Add a done flag to Todo");
@@ -131,8 +131,15 @@ function seedMainSession(opencode: FakeOpenCode): void {
         "msg_e2e_u1",
         { input: 4200, output: 180, reasoning: 120 },
         {
-            reasoning: "I should look at the Todo type before changing it.",
+            reasoning: "I should load the TypeScript style guide and inspect the Todo type.",
             tools: [
+                {
+                    part: "prt_e2e_skill",
+                    call: "call_e2e_skill",
+                    tool: "skill",
+                    input: { name: "typescript-style" },
+                    output: "# TypeScript Style\nKeep type changes small and update the matching tests.",
+                },
                 {
                     part: "prt_e2e_read1",
                     call: "call_e2e_read1",
@@ -482,6 +489,20 @@ function seedOtherSession(opencode: FakeOpenCode): void {
         { input: 2100, output: 50 },
         {
             tools: [
+                {
+                    part: "prt_e2e_docs_lookup",
+                    call: "call_e2e_docs_lookup",
+                    tool: "mcp__docs__lookup",
+                    input: { query: "README title" },
+                    output: "The project name is Blog.",
+                },
+                {
+                    part: "prt_e2e_issues_lookup",
+                    call: "call_e2e_issues_lookup",
+                    tool: "mcp_issues_lookup",
+                    input: { query: "README title typo" },
+                    output: "Issue 12 tracks the typo.",
+                },
                 {
                     part: "prt_e2e_edit2",
                     call: "call_e2e_edit2",

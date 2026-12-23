@@ -143,6 +143,7 @@ export function RailCell({
     width,
     signal,
     color,
+    toolName,
 }: {
     readonly rail: Rail;
     readonly width: number;
@@ -150,6 +151,7 @@ export function RailCell({
     readonly signal: boolean;
     /** 이 행의 Node 색입니다. */
     readonly color: string;
+    readonly toolName: string | undefined;
 }) {
     return (
         <svg
@@ -190,79 +192,105 @@ export function RailCell({
             {rail.kind === "tool_call" && (
                 <path
                     class="edge-request"
-                    d={`M${rail.ownX},0 L${rail.ownX},${MID - 7} Q${rail.ownX},${MID} ${rail.ownX + 7},${MID} L${rail.nodeX - 3},${MID}`}
+                    d={`M${rail.ownX},0 V${MID - 4} Q${rail.ownX},${MID} ${rail.ownX + 4},${MID} H${rail.nodeX}`}
                     style={{ stroke: color }}
                 />
             )}
-            <RailNode kind={rail.kind} x={rail.nodeX} color={color} />
+            <RailNode kind={rail.kind} x={rail.nodeX} color={color} toolName={toolName} />
             {signal && <circle class="node-signal" cx={rail.nodeX} cy={MID} r="9" />}
         </svg>
     );
 }
 
-/** Node의 모양입니다. 종류마다 다릅니다(색만으로 구분하지 않습니다). */
+/** 행의 Lane과 Node 중심을 맞추기 위해 아이콘은 원점 기준으로 그립니다. */
+const NODE_ICONS = {
+    turn: "M-6.5 -5 H6.5 V4 H-1.5 L-5 7 V4 H-6.5 Z M-3 -1 H3",
+    llm_call:
+        "M0 -4.5 C-1 -7.4 -4.6 -7.3 -5 -4.1 C-7 -3.4 -7.8 -0.4 -5.8 1 C-6.5 3.2 -4.8 5.1 -3 4.8 Q-1.7 7.3 0 4.8 Q1.7 7.3 3 4.8 C4.8 5.1 6.5 3.2 5.8 1 C7.8 -0.4 7 -3.4 5 -4.1 C4.6 -7.3 1 -7.4 0 -4.5 Z M0 -4.5 V4.8 M-5.8 1 Q-4.2 -0.7 -2.8 0.4 M5.8 1 Q4.2 -0.7 2.8 0.4",
+    compaction: "M-6 0 H6 M0 -7 V-2.5 M-2.5 -5 L0 -2.5 L2.5 -5 M0 7 V2.5 M-2.5 5 L0 2.5 L2.5 5",
+    interrupt: "M-2.7 -6.5 H2.7 L6.5 -2.7 V2.7 L2.7 6.5 H-2.7 L-6.5 2.7 V-2.7 Z M-2 -2 H2 V2 H-2 Z",
+    gap: "M-1.6 -1.9 A1.6 1.6 0 1 1 1 -0.6 Q0 0.1 0 1 M0 3.1 H0.1",
+    loading: "M-4.2 0 H-4 M-0.1 0 H0.1 M4 0 H4.2",
+} satisfies Record<Exclude<RailKind, "spawn" | "return" | "tool_call">, string>;
+
+const USB_ICON =
+    "M0 4 V-6.5 M-2 -4.5 L0 -6.5 L2 -4.5 M0 1 L-5 -2 V-3.5 M0 -0.7 L5 -2.8 V-4 M-6.5 -6.5 H-3.5 V-3.5 H-6.5 Z M5 -4 A1.4 1.4 0 1 1 5 -6.8 A1.4 1.4 0 1 1 5 -4 M0 4 A1.5 1.5 0 1 0 0 7 A1.5 1.5 0 1 0 0 4";
+
+const TOOL_ICONS: ReadonlyMap<string, string> = new Map([
+    ["apply_patch", "M-6 -5 H0 M2 -5 H6 M4 -7 V-3 M-6 0 H6 M-6 5 H0 M2 5 H6 M4 3 V7"],
+    ["bash", "M-7 -5.5 H7 V5.5 H-7 Z M-4 -2.5 L-1.5 0 L-4 2.5 M1.5 2.5 H4.5"],
+    ["edit", "M-6.5 6.5 L-5 2 L3.5 -6.5 L6.5 -3.5 L-2 5 Z M1.5 -4.5 L4.5 -1.5"],
+    ["glob", "M0 -6.5 V6.5 M-5.5 -3.4 L5.5 3.4 M5.5 -3.4 L-5.5 3.4"],
+    ["grep", "M2.8 2.8 L6.5 6.5 M4 -0.5 A4.5 4.5 0 1 1 -5 -0.5 A4.5 4.5 0 1 1 4 -0.5"],
+    ["list", "M-7 5.5 V-5.5 H-2 L0 -3 H7 V5.5 Z M-3 1 H3"],
+    ["list_mcp_resource_templates", USB_ICON],
+    ["list_mcp_resources", USB_ICON],
+    ["lsp", "M-4 -5 L-7 0 L-4 5 M4 -5 L7 0 L4 5 M2 -6 L-2 6"],
+    [
+        "question",
+        "M-6.5 -6 H6.5 V3.5 H0 L-4 7 V3.5 H-6.5 Z M-1.5 -2.5 Q-0.5 -4.5 1 -3 Q2 -2 0 -0.5 M0 1.5 H0.1",
+    ],
+    ["read", "M0 -4 Q-3.5 -6.5 -7 -5 V4.5 Q-3.5 3 0 5.5 Q3.5 3 7 4.5 V-5 Q3.5 -6.5 0 -4 V5.5"],
+    ["read_mcp_resource", USB_ICON],
+    ["skill", "M0 -6.5 L2 -2 L6.5 0 L2 2 L0 6.5 L-2 2 L-6.5 0 L-2 -2 Z"],
+    [
+        "task",
+        "M-6 0 H-3 Q-1 0 0 -2.5 T4 -5 H6 M-3 0 Q-1 0 0 2.5 T4 5 H6 M4 -7 L6 -5 L4 -3 M4 3 L6 5 L4 7",
+    ],
+    ["todowrite", "M-6 -4 L-4 -2 L-1 -5 M1 -3.5 H6 M-6 3 L-4 5 L-1 2 M1 3.5 H6"],
+    ["webfetch", "M0 -6.5 V2 M-3 -1 L0 2 L3 -1 M-6 1 V5.5 H6 V1"],
+    [
+        "websearch",
+        "M6.5 0 A6.5 6.5 0 1 1 -6.5 0 A6.5 6.5 0 1 1 6.5 0 M-6.5 0 H6.5 M0 -6.5 C-4 -3 -4 3 0 6.5 C4 3 4 -3 0 -6.5",
+    ],
+    ["write", "M1 6.5 H-5.5 V-6.5 H1 L5.5 -2 V0 M1 -6.5 V-2 H5.5 M2 4 H7 M4.5 1.5 V6.5"],
+]);
+
+function toolIcon(name: string): string | undefined {
+    const key = name.toLowerCase();
+    return key.startsWith("mcp_") ? USB_ICON : TOOL_ICONS.get(key);
+}
+
+/** 전용 아이콘이 없는 도구는 이름에서 글자 두 개를 뽑아 표시합니다. */
+function toolMonogram(name: string): string {
+    const words = name.replace(/(\p{Ll})(\p{Lu})/gu, "$1 $2").match(/[\p{L}\p{N}]+/gu);
+    const [first = "", second] = words ?? [];
+    const initials = second === undefined ? first : (Array.from(first)[0] ?? "") + second;
+    return Array.from(initials.toUpperCase()).slice(0, 2).join("") || "?";
+}
+
+/** Node의 종류를 색과 함께 아이콘으로 표시합니다. */
 function RailNode({
     kind,
     x,
     color,
+    toolName,
 }: {
     readonly kind: RailKind;
     readonly x: number;
     readonly color: string;
+    readonly toolName: string | undefined;
 }) {
-    switch (kind) {
-        // Prompt는 Turn의 머리이므로 테두리를 두른 큰 Node로 그립니다.
-        case "turn":
-            return (
+    if (kind === "spawn" || kind === "return") return null;
+
+    const name = toolName ?? "";
+    const path = kind === "tool_call" ? toolIcon(name) : NODE_ICONS[kind];
+    return (
+        <g
+            class="node-icon"
+            transform={`translate(${x} ${MID})`}
+            style={{ color: kind === "interrupt" ? "var(--signal)" : color }}
+        >
+            <circle class="node-icon-backdrop" r="7.5" />
+            {kind === "gap" && <circle class="node-icon-gap" r="6.5" />}
+            {path === undefined ? (
                 <>
-                    <circle class="node-ring" cx={x} cy={MID} r="6.5" style={{ stroke: color }} />
-                    <circle class="node-fill" cx={x} cy={MID} r="3" style={{ fill: color }} />
+                    <rect x="-7" y="-5.5" width="14" height="11" rx="2" />
+                    <text class="node-tool-monogram">{toolMonogram(name)}</text>
                 </>
-            );
-        case "llm_call":
-            return <circle class="node-fill" cx={x} cy={MID} r="5" style={{ fill: color }} />;
-        case "tool_call":
-            return (
-                <rect
-                    class="node-fill"
-                    x={x - 3.5}
-                    y={MID - 3.5}
-                    width="7"
-                    height="7"
-                    rx="1.5"
-                    style={{ fill: color }}
-                />
-            );
-        // Compaction은 Lane을 가로지르는 경계선 위의 마름모입니다.
-        case "compaction":
-            return (
-                <path
-                    class="node-fill"
-                    d={`M${x},${MID - 5} L${x + 5},${MID} L${x},${MID + 5} L${x - 5},${MID} Z`}
-                    style={{ fill: color }}
-                />
-            );
-        case "interrupt":
-            return (
-                <path
-                    class="node-interrupt"
-                    d={`M${x - 4.5},${MID - 4.5} L${x + 4.5},${MID + 4.5} M${x + 4.5},${MID - 4.5} L${x - 4.5},${MID + 4.5}`}
-                />
-            );
-        case "gap":
-            return (
-                <circle
-                    class="node-hollow dashed"
-                    cx={x}
-                    cy={MID}
-                    r="4.5"
-                    style={{ stroke: color }}
-                />
-            );
-        case "loading":
-            return <circle class="node-hollow" cx={x} cy={MID} r="3.5" style={{ stroke: color }} />;
-        // Spawn, Return은 Node 없이 곡선만 그립니다.
-        default:
-            return null;
-    }
+            ) : (
+                <path d={path} />
+            )}
+        </g>
+    );
 }
