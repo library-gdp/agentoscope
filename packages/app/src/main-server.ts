@@ -8,6 +8,8 @@ import { createInputAdapter } from "@agentoscope/input-adapter";
 import { openSqliteRepository } from "@agentoscope/persistence";
 import type { Ack, TransportUnit } from "@agentoscope/plugin-api";
 
+import { resolveProjectRoot } from "./project-root";
+
 export interface MainServer {
     /** 프로세스 내 호출 Transport입니다. Transport Unit 하나를 받아 Ack를 돌려줍니다. */
     readonly receive: (unit: TransportUnit) => Promise<Ack>;
@@ -36,6 +38,7 @@ export function openMainServer(options: MainServerOptions): MainServer {
     });
     const ingest = createIngestService({
         repository,
+        resolveProjectRoot,
         logger: options.logger,
         ...(options.now === undefined ? {} : { now: options.now }),
         ...(options.rebuildBatchSize === undefined

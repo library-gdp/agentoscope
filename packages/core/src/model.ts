@@ -99,12 +99,25 @@ export interface IngestResult {
 
 // ── Query API ─────────────────────────────────────────────────────────
 
-export interface SessionFilter {
+export interface SessionCriteria {
     readonly agentKind?: string;
     readonly cwd?: string;
     readonly host?: string;
+}
+
+export interface Page {
     readonly limit: number;
     readonly offset: number;
+}
+
+export interface SessionFilter extends SessionCriteria, Page {}
+
+export interface ProjectSummary {
+    readonly id: string;
+    readonly path?: string;
+    readonly host?: string;
+    readonly sessionCount: number;
+    readonly sessions: readonly SessionSummary[];
 }
 
 export interface SessionSummary extends SessionRef {

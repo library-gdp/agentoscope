@@ -54,7 +54,29 @@ async function start(build: boolean): Promise<void> {
     mkdirSync(pluginDirectory, { recursive: true });
     mkdirSync(join(directory, "opencode"));
     copyFileSync(plugin, join(pluginDirectory, "opencode.js"));
-    seed(opencodeDb);
+    const todoDirectory = join(directory, "todo-app");
+    const todoWorktree = join(directory, "todo-app-worktree");
+    await run(["git", "init", "--quiet", todoDirectory]);
+    await run([
+        "git",
+        "-C",
+        todoDirectory,
+        "-c",
+        "user.name=E2E",
+        "-c",
+        "user.email=e2e@example.com",
+        "-c",
+        "commit.gpgsign=false",
+        "-c",
+        "core.hooksPath=/dev/null",
+        "commit",
+        "--quiet",
+        "--allow-empty",
+        "-m",
+        "Seed Todo project",
+    ]);
+    await run(["git", "-C", todoDirectory, "worktree", "add", "--quiet", "--detach", todoWorktree]);
+    seed(opencodeDb, todoDirectory, todoWorktree);
     await writeFile(
         config,
         [

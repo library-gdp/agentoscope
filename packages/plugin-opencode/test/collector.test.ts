@@ -164,7 +164,7 @@ describe("OpenCode collector", () => {
             metadata: { parentSessionId: "ses_main", sessionId: "ses_child" },
         };
         opencode.toolPending("ses_main", "msg_a1", task);
-        opencode.session("ses_child", { parent: "ses_main" });
+        opencode.session("ses_child", { parent: "ses_main", directory: "/work/sandbox" });
         const childPrompt = opencode.user("ses_child", "msg_c1", "look around");
         opencode.step("ses_child", "msg_c2", "msg_c1", { text: "found" });
         opencode.session("ses_grandchild", { parent: "ses_child" });
@@ -184,7 +184,7 @@ describe("OpenCode collector", () => {
             `ses_child ${childPrompt}@1: assistant[text]/end_turn`,
         ]);
         expect(byAgent.ses_child?.[0]).toMatchObject({
-            session: { id: "ses_main" },
+            session: { id: "ses_main", cwd: "/work/project" },
             agent: { id: "ses_child", parent_id: "ses_main" },
         });
         expect(byAgent.ses_grandchild?.[0]).toMatchObject({

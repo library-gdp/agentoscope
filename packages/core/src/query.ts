@@ -12,6 +12,9 @@ import type {
     LlmCallListItem,
     LlmCallRef,
     Loop,
+    Page,
+    ProjectSummary,
+    SessionCriteria,
     SessionDetail,
     SessionFilter,
     SessionRef,
@@ -51,6 +54,9 @@ export const MAX_SESSION_PAGE_SIZE = 500;
 export interface QueryApi {
     /** Session 목록입니다. 시작 시각이 늦은 순이며, Turn이 없는 Session은 처음 받은 시각으로 정렬합니다. */
     listSessions(filter: SessionFilter): readonly SessionSummary[];
+    /** Project마다 시작 시각이 가장 늦은 Session을 최대 3개 돌려줍니다. */
+    listProjects(filter: SessionCriteria): readonly ProjectSummary[];
+    getProjectSessions(id: string, page: Page): ProjectSummary | undefined;
     /** Session과 그 Agent 트리입니다. */
     getSession(ref: SessionRef): SessionDetail | undefined;
     /** Agent의 Turn 목록입니다. Turn 순서를 따릅니다. */
@@ -82,6 +88,13 @@ interface ResolvedAgent {
     readonly agent: AgentRecord;
 }
 
+function sessionPage(page: Page): Page {
+    return {
+        limit: Math.min(Math.max(Math.trunc(page.limit), 1), MAX_SESSION_PAGE_SIZE),
+        offset: Math.max(Math.trunc(page.offset), 0),
+    };
+}
+
 class DefaultQueryApi implements QueryApi {
     readonly #repository: Repository;
 
@@ -90,11 +103,32 @@ class DefaultQueryApi implements QueryApi {
     }
 
     listSessions(filter: SessionFilter): readonly SessionSummary[] {
-        const limit = Math.min(Math.max(Math.trunc(filter.limit), 1), MAX_SESSION_PAGE_SIZE);
-        const offset = Math.max(Math.trunc(filter.offset), 0);
         return this.#repository
-            .listSessions({ ...filter, limit, offset })
+            .listSessions({ ...filter, ...sessionPage(filter) })
             .map((session) => this.#detail(session).summary);
+    }
+
+    listProjects(filter: SessionCriteria): readonly ProjectSummary[] {
+        const projects = new Map<string, ProjectSummary & { sessions: SessionSummary[] }>();
+        for (const session of this.#repository.listProjectPreviews(filter)) {
+            const project = session.project;
+            let summary = projects.get(project.id);
+            if (summary === undefined) {
+                summary = { ...project, sessions: [] };
+                projects.set(project.id, summary);
+            }
+            summary.sessions.push(this.#detail(session).summary);
+        }
+        return [...projects.values()];
+    }
+
+    getProjectSessions(id: string, page: Page): ProjectSummary | undefined {
+        const project = this.#repository.findProject(id);
+        if (project === undefined) return undefined;
+        const sessions = this.#repository
+            .listSessions(sessionPage(page), id)
+            .map((session) => this.#detail(session).summary);
+        return { ...project, sessions };
     }
 
     getSession(ref: SessionRef): SessionDetail | undefined {
