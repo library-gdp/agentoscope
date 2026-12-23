@@ -2,9 +2,9 @@
 
 import type {
     AgentRef,
+    ProjectSummary,
     SessionDetail,
     SessionRef,
-    SessionSummary,
     ToolCallDetail,
     TurnNodes,
     TurnSummary,
@@ -40,24 +40,31 @@ async function request(path: string, signal?: AbortSignal): Promise<Response> {
     return response;
 }
 
-async function json<T>(path: string): Promise<T> {
-    return (await (await request(path)).json()) as T;
+async function json<T>(path: string, signal?: AbortSignal): Promise<T> {
+    return (await (await request(path, signal)).json()) as T;
 }
 
-export interface SessionQuery {
+export interface ProjectQuery {
     readonly agent?: string;
     readonly cwd?: string;
     readonly host?: string;
-    readonly limit: number;
-    readonly offset: number;
 }
 
-export function listSessions(query: SessionQuery): Promise<SessionSummary[]> {
+export function listProjects(query: ProjectQuery, signal: AbortSignal): Promise<ProjectSummary[]> {
     const params = new URLSearchParams();
     for (const [key, value] of Object.entries(query)) {
         if (value !== undefined && value !== "") params.set(key, String(value));
     }
-    return json(`/api/sessions?${params}`);
+    return json(`/api/projects?${params}`, signal);
+}
+
+export function getProjectSessions(
+    id: string,
+    limit: number,
+    offset: number,
+    signal: AbortSignal,
+): Promise<ProjectSummary> {
+    return json(`/api/projects/${segment(id)}/sessions?limit=${limit}&offset=${offset}`, signal);
 }
 
 export function getSession(ref: SessionRef): Promise<SessionDetail> {

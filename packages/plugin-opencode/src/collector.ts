@@ -110,18 +110,20 @@ export function createCollector(options: CollectorOptions): Collector {
         const own = query.get(aggregate);
         if (own === null) return undefined;
         let root = aggregate;
+        let rootDirectory = own.directory;
         let parent = own.parent_id;
         for (let depth = 0; parent !== null; depth++) {
             if (depth >= MAX_DEPTH) return undefined;
             const row = query.get(parent);
             if (row === null) return undefined;
             root = parent;
+            rootDirectory = row.directory;
             parent = row.parent_id;
         }
         const identity: Identity = {
             sessionId: root,
             ...(own.parent_id === null ? {} : { parentId: own.parent_id }),
-            ...(own.directory ? { cwd: own.directory } : {}),
+            ...(rootDirectory ? { cwd: rootDirectory } : {}),
         };
         identities.set(aggregate, identity);
         return identity;

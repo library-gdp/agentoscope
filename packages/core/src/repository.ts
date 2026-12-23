@@ -11,6 +11,8 @@ import type {
     Compaction,
     InputEvent,
     LlmCall,
+    ProjectSummary,
+    SessionCriteria,
     SessionFilter,
     SessionRef,
     TokenUsage,
@@ -67,6 +69,7 @@ export interface WriteTransaction {
     ensureSession(agentKind: string, sessionId: string): SessionRecord;
     /** Session의 비어 있는 필드만 채웁니다. */
     fillSession(sessionPk: number, fields: { readonly cwd?: string; readonly host?: string }): void;
+    setProjectRoot(cwd: string, host: string | undefined, root: string): void;
     /** Session 제목을 바꿉니다. 제목은 채우기 규칙과 달리 나중에 받은 값으로 바꿉니다. */
     setSessionTitle(sessionPk: number, title: string): void;
     /** Agent를 찾고, 없으면 추가합니다. */
@@ -89,6 +92,12 @@ export interface WriteTransaction {
     /** 파생 데이터와 그 구성 규칙의 버전을 모두 지웁니다. */
     clearDerived(): void;
     setDerivationVersion(version: number): void;
+}
+
+export type StoredProject = Omit<ProjectSummary, "sessions">;
+
+export interface ProjectSession extends StoredSession {
+    readonly project: StoredProject;
 }
 
 export interface StoredSession extends SessionRef {
@@ -182,7 +191,10 @@ export interface Repository {
     listTurnKeys(after: TurnKey | undefined, limit: number): readonly TurnKey[];
 
     /** Session을 시작 시각(Turn이 없으면 처음 받은 시각)이 늦은 순으로 돌려줍니다. */
-    listSessions(filter: SessionFilter): readonly StoredSession[];
+    listSessions(filter: SessionFilter, projectId?: string): readonly StoredSession[];
+    listProjectPreviews(filter: SessionCriteria): readonly ProjectSession[];
+    findProject(id: string): StoredProject | undefined;
+    listUnresolvedProjectDirectories(): readonly { cwd: string; host?: string }[];
     findSession(ref: SessionRef): StoredSession | undefined;
     findAgent(sessionPk: number, agentId: string): AgentRecord | undefined;
     listAgents(sessionPk: number): readonly StoredAgent[];

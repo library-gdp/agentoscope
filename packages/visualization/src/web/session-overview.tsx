@@ -24,7 +24,7 @@ export function SessionOverview({
                     agentoscope
                 </span>
                 <a href="#/" class="back-link">
-                    Sessions
+                    Dashboard
                 </a>
                 <Icon name="right" />
                 <code title={detail.sessionId}>{detail.sessionId}</code>
