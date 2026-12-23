@@ -15,10 +15,18 @@ import type {
     TurnSummary,
 } from "@agentoscope/core";
 import type { ComponentChildren } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { getEventBody, getToolCall, type InputItem, readLlmCallInput } from "./api";
+import { CopyButton, Icon } from "./controls";
 import { ErrorMessage } from "./errors";
-import { formatCount, formatDuration, formatSize, formatTime, formatUsage } from "./format";
+import {
+    formatCount,
+    formatDuration,
+    formatSize,
+    formatTime,
+    formatTimeRange,
+    formatUsage,
+} from "./format";
 
 export type Selection =
     | { readonly kind: "prompt"; readonly agentId: string; readonly turn: TurnSummary }
@@ -47,18 +55,57 @@ const TITLES: Record<Selection["kind"], string> = {
 
 export function DetailPanel(props: PanelProps) {
     const { selection } = props;
+    const panel = useRef<HTMLDialogElement>(null);
+    const content = useRef<HTMLDivElement>(null);
+
+    // 두 열이 들어가지 않으면 같은 내용을 모달로 열어 스크롤과 펼친 항목을 유지합니다.
+    useLayoutEffect(() => {
+        const dialog = panel.current;
+        if (!dialog) return;
+        const narrow = matchMedia("(max-width: 1050px)");
+        const position = () => {
+            dialog.close();
+            if (narrow.matches) dialog.showModal();
+            else dialog.open = true;
+        };
+        position();
+        narrow.addEventListener("change", position);
+        return () => {
+            narrow.removeEventListener("change", position);
+            dialog.close();
+        };
+    }, []);
+
+    useLayoutEffect(() => {
+        content.current?.scrollTo(0, 0);
+    }, [selection]);
+
     return (
-        <aside class="detail-panel" aria-label="Detail Panel">
-            <header>
+        <dialog
+            class="detail-panel surface"
+            ref={panel}
+            aria-label="Detail Panel"
+            onCancel={props.onClose}
+        >
+            <header class="surface-header">
                 <h2>
-                    {TITLES[selection.kind]} <span class="muted">{selection.agentId}</span>
+                    <Icon name="panel" />
+                    {TITLES[selection.kind]}
                 </h2>
-                <button type="button" onClick={props.onClose} aria-label="Close">
-                    ×
+                <code title={selection.agentId}>{selection.agentId}</code>
+                <button
+                    type="button"
+                    class="close-button"
+                    onClick={props.onClose}
+                    aria-label="Close"
+                >
+                    <Icon name="close" />
                 </button>
             </header>
-            <PanelBody {...props} />
-        </aside>
+            <div class="detail-content" ref={content}>
+                <PanelBody {...props} />
+            </div>
+        </dialog>
     );
 }
 
@@ -133,9 +180,12 @@ function LongText({ text }: { readonly text: string }) {
     const shown = all ? text : text.slice(0, LONG_TEXT_LIMIT);
     return (
         <>
-            <pre class="body">{shown}</pre>
+            <div class="text-block">
+                <pre class="body">{shown}</pre>
+                <CopyButton text={text} label="Copy full text" />
+            </div>
             {shown.length < text.length && (
-                <button type="button" onClick={() => setAll(true)}>
+                <button type="button" class="action" onClick={() => setAll(true)}>
                     Show all ({formatSize(text.length)})
                 </button>
             )}
@@ -166,7 +216,7 @@ function PromptDetail({
                 <dd>{turn.status}</dd>
                 <dt>time</dt>
                 <dd>
-                    {formatTime(turn.startedAtUs)} .. {formatTime(turn.endedAtUs)} (
+                    {formatTimeRange(turn.startedAtUs, turn.endedAtUs)} (
                     {formatDuration(turn.startedAtUs, turn.endedAtUs)})
                 </dd>
                 <dt>LLM Calls</dt>
@@ -232,7 +282,7 @@ function LlmCallDetail({
                 )}
                 <dt>time</dt>
                 <dd>
-                    {formatTime(call.startedAtUs)} .. {formatTime(call.endedAtUs)} (
+                    {formatTimeRange(call.startedAtUs, call.endedAtUs)} (
                     {formatDuration(call.startedAtUs, call.endedAtUs, call.startedAtEstimated)})
                 </dd>
                 <dt>tokens</dt>
@@ -262,7 +312,7 @@ function LlmCallDetail({
                                         ) : (
                                             <button
                                                 type="button"
-                                                class="link"
+                                                class="tool-link"
                                                 onClick={() =>
                                                     onSelect({
                                                         kind: "tool_call",
@@ -272,6 +322,7 @@ function LlmCallDetail({
                                                 }
                                             >
                                                 {tool.name}
+                                                <Icon name="right" />
                                             </button>
                                         )}
                                     </div>
@@ -364,13 +415,13 @@ function InputList({
 
     return (
         <>
-            <p class="muted">
-                The input is rebuilt from the records and may differ from the request the model
-                received. Input the agent does not record (system prompt, instruction files, tool
-                definitions) is not shown.
+            <p class="input-note">
+                Reconstructed input may differ from the model request. It excludes unrecorded system
+                prompts, instruction files and tool definitions.
             </p>
             {items === undefined ? (
-                <button type="button" onClick={load}>
+                <button type="button" class="action primary" onClick={load}>
+                    <Icon name="down" />
                     Load full input
                 </button>
             ) : (
@@ -395,12 +446,13 @@ function InputEntry({ item }: { readonly item: InputItem }) {
     const output = item.body.output;
     return (
         <li>
-            <button type="button" class="link" aria-expanded={open} onClick={() => setOpen(!open)}>
-                {open ? "▾" : "▸"} {item.type}
-            </button>{" "}
-            <span class="muted">
-                {formatTime(item.timestampUs)} · {formatSize(item.size)}
-            </span>
+            <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+                <Icon name="right" />
+                {item.type}
+                <span class="muted">
+                    {formatTime(item.timestampUs)} · {formatSize(item.size)}
+                </span>
+            </button>
             {open &&
                 (text !== undefined ? (
                     <LongText text={text} />
@@ -435,15 +487,17 @@ function ToolCallPanel({
                 <dd>{call.name}</dd>
                 <dt>result</dt>
                 <dd>
-                    {call.isError === true
-                        ? "failed"
-                        : call.resultEventId === undefined
-                          ? "no result"
-                          : "ok"}
+                    {call.isError === true ? (
+                        <strong class="status-errored">Failed</strong>
+                    ) : call.resultEventId === undefined ? (
+                        "No result"
+                    ) : (
+                        <strong class="status-completed">OK</strong>
+                    )}
                 </dd>
                 <dt>time</dt>
                 <dd>
-                    {formatTime(call.startedAtUs)} .. {formatTime(call.endedAtUs)}{" "}
+                    {formatTimeRange(call.startedAtUs, call.endedAtUs)}{" "}
                     {formatDuration(call.startedAtUs, call.endedAtUs) &&
                         `(${formatDuration(call.startedAtUs, call.endedAtUs)})`}
                 </dd>
@@ -505,9 +559,7 @@ function CompactionDetail({
                 <dt>tokens</dt>
                 <dd>{formatUsage(compaction.usage)}</dd>
                 <dt>time</dt>
-                <dd>
-                    {formatTime(compaction.startedAtUs)} .. {formatTime(compaction.endedAtUs)}
-                </dd>
+                <dd>{formatTimeRange(compaction.startedAtUs, compaction.endedAtUs)}</dd>
             </dl>
             <h3>Summary</h3>
             <Loaded state={state}>

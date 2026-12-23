@@ -20,6 +20,7 @@ import type {
 import type { ComponentChildren } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { getSession, getTurnNodes, listTurns } from "./api";
+import { Icon } from "./controls";
 import { DetailPanel, type Selection } from "./detail-panel";
 import { ErrorMessage } from "./errors";
 import {
@@ -32,8 +33,8 @@ import {
     laneColors,
     preview,
 } from "./format";
+import { AgentList, SessionOverview } from "./session-overview";
 import { buildRails, RailCell, type RailRow } from "./session-rail";
-import { ThemeToggle } from "./theme";
 
 // ── Row ───────────────────────────────────────────────────────────────
 
@@ -467,58 +468,24 @@ export function SessionGraph({ session }: { readonly session: SessionRef }) {
         }
     };
     const firstPrompt = main === undefined ? undefined : turns.get(main.agentId)?.[0];
-    const others = detail.agents.filter((agent) => agent.agentId !== main?.agentId);
+    const subagents = detail.agents.filter((agent) => !isMain(agent.agentId)).length;
+    const title =
+        detail.title ??
+        (firstPrompt === undefined
+            ? main === undefined
+                ? "Main Agent not recorded"
+                : detail.sessionId
+            : preview(firstPrompt.promptPreview, firstPrompt.promptLength));
 
-    return (
-        <main class={`graph-page ${selection === undefined ? "" : "with-detail"}`}>
-            <header class="graph-header">
-                <div class="header-top">
-                    <a href="#/">&lt; Sessions</a>
-                    <ThemeToggle />
-                </div>
-                <h1 title={`Session ID: ${detail.sessionId}`}>
-                    {detail.title ??
-                        (firstPrompt === undefined
-                            ? main === undefined
-                                ? "Main Agent not recorded"
-                                : detail.sessionId
-                            : preview(firstPrompt.promptPreview, firstPrompt.promptLength))}
-                </h1>
-                <div class="session-meta">
-                    <span class="agent-kind">{detail.agentKind}</span>
-                    {detail.cwd !== undefined && <span class="cwd">{detail.cwd}</span>}
-                    {detail.host !== undefined && <span class="host">{detail.host}</span>}
-                    <span>
-                        {formatTime(detail.startedAtUs)} .. {formatTime(detail.endedAtUs)}
-                    </span>
-                </div>
-                <div class="session-meta">
-                    <span>Turns {detail.turnCount}</span>
-                    <span>Subagents {others.length}</span>
-                    <span>Tokens {formatUsage(detail.usage)}</span>
-                    <fieldset class="order">
-                        <legend>Order</legend>
-                        {(
-                            [
-                                ["grouped", "Grouped"],
-                                ["chronological", "Chronological"],
-                            ] as const
-                        ).map(([value, label]) => (
-                            <label key={value}>
-                                <input
-                                    type="radio"
-                                    name="order"
-                                    value={value}
-                                    checked={order === value}
-                                    onChange={() => setOrder(value)}
-                                />
-                                {label}
-                            </label>
-                        ))}
-                    </fieldset>
-                </div>
-                {error !== undefined && <ErrorMessage error={error} />}
-            </header>
+    const toggleLane = (agentId: string) =>
+        setShownLanes((current) => {
+            const next = new Set(current);
+            if (!next.delete(agentId)) next.add(agentId);
+            return next;
+        });
+
+    const graph = (
+        <div class="graph-scroll">
             <section class="graph" aria-label="Session Graph">
                 {main === undefined && <p class="empty">The Main Agent has not been recorded.</p>}
                 {rows.map((row, index) => {
@@ -572,66 +539,77 @@ export function SessionGraph({ session }: { readonly session: SessionRef }) {
                     );
                 })}
             </section>
-            {others.length > 0 && (
-                <section class="agents">
-                    <h2>Agents</h2>
-                    <ul>
-                        {detail.agents.map((agent) => {
-                            const parentMissing =
-                                agent.parentId !== undefined && !agents.has(agent.parentId);
-                            return (
-                                <li key={agent.agentId}>
-                                    <span
-                                        class="lane-swatch"
-                                        style={{
-                                            background: colorOf(agent.agentId),
-                                        }}
-                                    />
-                                    <span class="agent-id">{agent.agentId}</span>
-                                    {agent.parentId === undefined ? (
-                                        <span class="badge">main</span>
-                                    ) : (
-                                        <span>
-                                            parent {agent.parentId}
-                                            {parentMissing && " (parent agent not recorded)"}
-                                        </span>
-                                    )}
-                                    <span>Turns {agent.turnCount}</span>
-                                    <span>Tokens {formatUsage(agent.usage)}</span>
-                                    {!isMain(agent.agentId) && (
-                                        <button
-                                            type="button"
-                                            onClick={() =>
-                                                setShownLanes((current) => {
-                                                    const next = new Set(current);
-                                                    if (!next.delete(agent.agentId))
-                                                        next.add(agent.agentId);
-                                                    return next;
-                                                })
-                                            }
-                                        >
-                                            {shownLanes.has(agent.agentId)
-                                                ? "Hide lane"
-                                                : "Show lane"}
-                                        </button>
-                                    )}
-                                </li>
-                            );
-                        })}
-                    </ul>
-                </section>
-            )}
+        </div>
+    );
+
+    return (
+        <main class="graph-page">
+            <SessionOverview detail={detail} title={title} subagents={subagents} />
+            {error !== undefined && <ErrorMessage error={error} />}
+            <div class="session-workspace">
+                <div class="history-column">
+                    <section class="surface">
+                        <header class="surface-header">
+                            <h2>
+                                <Icon name="history" />
+                                Session history
+                            </h2>
+                            <OrderPicker order={order} onChange={setOrder} />
+                        </header>
+                        {graph}
+                    </section>
+                    {subagents > 0 && (
+                        <AgentList
+                            agents={agents}
+                            colors={colors}
+                            shownLanes={shownLanes}
+                            onToggle={toggleLane}
+                        />
+                    )}
+                </div>
+                {selection !== undefined && (
+                    <DetailPanel
+                        session={session}
+                        selection={selection}
+                        agents={agents}
+                        onSelect={setSelection}
+                        onClose={() => setSelection(undefined)}
+                    />
+                )}
+            </div>
             {hovered !== undefined && <Tooltip {...hovered} agents={agents} />}
-            {selection !== undefined && (
-                <DetailPanel
-                    session={session}
-                    selection={selection}
-                    agents={agents}
-                    onSelect={setSelection}
-                    onClose={() => setSelection(undefined)}
-                />
-            )}
         </main>
+    );
+}
+
+function OrderPicker({
+    order,
+    onChange,
+}: {
+    readonly order: Order;
+    readonly onChange: (order: Order) => void;
+}) {
+    return (
+        <fieldset class="order" aria-label="Order">
+            {(
+                [
+                    ["chronological", "Chronological", "clock"],
+                    ["grouped", "Grouped", "layers"],
+                ] as const
+            ).map(([value, label, icon]) => (
+                <label key={value}>
+                    <input
+                        type="radio"
+                        name="order"
+                        value={value}
+                        checked={order === value}
+                        onChange={() => onChange(value)}
+                    />
+                    <Icon name={icon} />
+                    {label}
+                </label>
+            ))}
+        </fieldset>
     );
 }
 
