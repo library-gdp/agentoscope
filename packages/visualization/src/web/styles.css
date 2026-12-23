@@ -445,7 +445,6 @@ pre,
 
 .graph-page .theme-toggle:hover,
 .action:hover,
-.action[aria-pressed="true"],
 .copy-button:hover,
 .close-button:hover,
 .tool-link {
@@ -488,7 +487,8 @@ pre,
 .surface-header h2,
 .order,
 .order label,
-.agent-identity {
+.lane-picker,
+.lane-options button {
     display: flex;
     align-items: center;
 }
@@ -563,9 +563,7 @@ pre,
     margin: 0;
 }
 
-.agent-tag,
-.main-badge,
-.agent-count {
+.agent-tag {
     color: var(--blue);
     background: var(--select);
     border-radius: 6px;
@@ -593,7 +591,7 @@ pre,
     font-variant-numeric: tabular-nums;
 }
 
-.session-stats div:nth-child(3) {
+.session-stats > div:nth-child(3) {
     border-left: 1px solid var(--border);
     padding-left: clamp(14px, 2vw, 36px);
 }
@@ -701,89 +699,65 @@ pre,
     min-width: 630px;
 }
 
-/* Agent별 Token과 Lane */
-
-.agents {
-    margin-top: 18px;
+/* Subagent의 Lane을 따로 열 때만 목록을 보입니다. */
+.lane-picker,
+.lane-options button {
+    background: transparent;
+    color: inherit;
+    border: none;
+    padding: 0;
+    gap: 4px;
+    font: inherit;
+    cursor: pointer;
+    border-radius: 6px;
 }
 
-.agent-count {
-    color: var(--secondary);
-    background: var(--panel);
-    border-radius: 12px;
-    padding: 2px 7px;
+.lane-picker .ui-icon {
+    transform: rotate(90deg);
+    color: var(--blue);
 }
 
-.agents table {
-    width: 100%;
-    border-collapse: collapse;
-    font-variant-numeric: tabular-nums;
-    font-size: 13px;
-    text-align: right;
+.lane-picker:hover,
+.lane-picker:has(+ :popover-open) {
+    color: var(--blue);
 }
 
-.agents :where(th, td) {
-    padding: 8px 12px;
-    height: 47px;
+.lane-options {
     box-sizing: border-box;
-}
-
-.agents th {
-    font-weight: 500;
-}
-
-.agents thead th {
+    width: min(340px, 94vw);
+    max-height: 45dvh;
+    padding: 6px;
+    color: var(--fg);
     font-size: 12px;
-    height: 34px;
-    color: var(--secondary);
-    background: var(--panel);
+    font-weight: 500;
+    box-shadow: 0 6px 24px #09163326;
 }
 
-.agents tbody tr {
-    border-top: 1px solid var(--line);
+@supports (position-area: bottom) {
+    .lane-options {
+        position-area: bottom;
+        position-try-fallbacks: flip-block;
+        margin: 6px 10px;
+    }
 }
 
-.agents :is(th:first-child, th:nth-child(2), .parent) {
+.lane-options button {
+    width: 100%;
+    padding: 10px;
+    white-space: nowrap;
+}
+
+.lane-options button code {
+    margin-right: auto;
     text-align: left;
-    max-width: 22cqw;
+    white-space: normal;
     overflow-wrap: anywhere;
 }
 
-.agents th:first-child {
-    padding-left: 20px;
-    width: 23%;
-}
-
-.agent-identity {
-    gap: 10px;
-}
-
-.lane-swatch {
-    width: 9px;
-    height: 9px;
-    border-radius: 50%;
-    flex: none;
-}
-
-.parent {
-    color: var(--secondary);
-}
-
-.main-badge {
-    font-size: 11px;
-    white-space: nowrap;
-    padding: 2px 6px;
-}
-
-.agents .lane-action {
-    width: 14%;
-    padding-right: 20px;
-}
-
-.lane-action .action {
-    white-space: nowrap;
-    min-width: 118px;
-    height: 30px;
+.lane-options button:hover,
+.lane-options button[aria-pressed="true"] {
+    color: var(--blue);
+    background: var(--select);
 }
 
 /* Detail Panel */
@@ -995,7 +969,7 @@ body:has(.detail-panel:modal) {
         gap: 10px;
     }
 
-    .session-stats div:nth-child(3) {
+    .session-stats > div:nth-child(3) {
         border: none;
         padding: 0;
     }
@@ -1010,7 +984,7 @@ body:has(.detail-panel:modal) {
         gap: 8px;
     }
 
-    .history-column > section:first-child header {
+    .history-column > header {
         flex-direction: column;
         align-items: stretch;
         padding-block: 12px;
@@ -1032,108 +1006,9 @@ body:has(.detail-panel:modal) {
     }
 }
 
-@container (max-width: 920px) {
-    .agents table {
-        font-size: 12px;
-    }
-
-    .agents :where(th, td) {
-        padding-inline: 6px;
-    }
-
-    .agents th:first-child {
-        width: 25%;
-        padding-left: 12px;
-    }
-
-    .agents .lane-action {
-        padding-right: 12px;
-    }
-
-    .agent-identity {
-        gap: 6px;
-    }
-
-    .lane-action .action {
-        min-width: 106px;
-        padding-inline: 6px;
-    }
-}
-
 @container (max-width: 680px) {
     /* 화면이 좁아도 프롬프트가 보이도록 그래프 안에서 가로로 스크롤합니다. */
     .graph-scroll .graph {
         min-width: 760px;
-    }
-
-    .agents table,
-    .agents tbody {
-        display: block;
-    }
-
-    .agents thead {
-        display: none;
-    }
-
-    .agents tbody tr {
-        display: grid;
-        grid-template-columns: repeat(4, 1fr) auto;
-        align-items: center;
-        padding: 12px;
-        gap: 8px 4px;
-    }
-
-    .agents :is(th:first-child, td) {
-        height: auto;
-        max-width: none;
-        width: auto;
-        padding: 0;
-        text-align: left;
-    }
-
-    .agents th:first-child {
-        grid-column: 1 / 4;
-    }
-
-    .agents th:has(.main-badge) {
-        grid-column: 1 / -1;
-    }
-
-    .agents .lane-action:empty {
-        display: none;
-    }
-
-    .agents .lane-action {
-        grid-column: 4 / -1;
-        grid-row: 1;
-        justify-self: end;
-    }
-
-    .agents .parent {
-        grid-column: 1 / -1;
-        font-size: 12px;
-    }
-
-    .parent::before {
-        content: "Parent ";
-    }
-
-    .parent:not(:has(code)) {
-        display: none;
-    }
-
-    .agents td[data-label] {
-        font-size: 12px;
-    }
-
-    .agents td[data-label]::before {
-        content: attr(data-label);
-        display: block;
-        color: var(--secondary);
-        font-size: 11px;
-    }
-
-    .agents tr:first-child {
-        border: none;
     }
 }

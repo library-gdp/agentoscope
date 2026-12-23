@@ -6,13 +6,16 @@ import { ThemeToggle } from "./theme";
 export function SessionOverview({
     detail,
     title,
-    subagents,
+    shownLanes,
+    onToggleLane,
 }: {
     readonly detail: SessionDetail;
     readonly title: string;
-    readonly subagents: number;
+    readonly shownLanes: ReadonlySet<string>;
+    readonly onToggleLane: (agentId: string) => void;
 }) {
     const { usage } = detail;
+    const subagents = detail.agents.filter((agent) => agent.parentId !== undefined);
     return (
         <header>
             <nav class="session-nav" aria-label="Breadcrumb">
@@ -63,7 +66,13 @@ export function SessionOverview({
                     </div>
                     <div>
                         <dt>Subagents</dt>
-                        <dd>{subagents}</dd>
+                        <dd>
+                            <SubagentLanes
+                                agents={subagents}
+                                shown={shownLanes}
+                                onToggle={onToggleLane}
+                            />
+                        </dd>
                     </div>
                     <div>
                         <dt>Input tokens</dt>
@@ -89,94 +98,47 @@ export function SessionOverview({
     );
 }
 
-export function AgentList({
+function SubagentLanes({
     agents,
-    colors,
-    shownLanes,
+    shown,
     onToggle,
 }: {
-    readonly agents: ReadonlyMap<string, AgentSummary>;
-    readonly colors: ReadonlyMap<string, string>;
-    readonly shownLanes: ReadonlySet<string>;
+    readonly agents: readonly AgentSummary[];
+    readonly shown: ReadonlySet<string>;
     readonly onToggle: (agentId: string) => void;
 }) {
-    const list = [...agents.values()];
-    const reasoning = list.some(({ usage }) => usage.reasoningTokens !== undefined);
+    if (!agents.length) return 0;
+
     return (
-        <section class="agents surface" aria-labelledby="agents-title">
-            <header class="surface-header">
-                <h2 id="agents-title">
-                    <Icon name="agents" />
-                    Agents <span class="agent-count">{list.length}</span>
-                </h2>
-            </header>
-            <table>
-                <thead>
-                    <tr>
-                        <th>Agent</th>
-                        <th>Parent</th>
-                        <th>Turns</th>
-                        <th>Input</th>
-                        <th>Cache</th>
-                        <th>Output</th>
-                        {reasoning && <th>Reasoning</th>}
-                        <th aria-label="Lane" />
-                    </tr>
-                </thead>
-                <tbody>
-                    {list.map(({ agentId, parentId, turnCount, usage }) => {
-                        const shown = shownLanes.has(agentId);
-                        return (
-                            <tr key={agentId}>
-                                <th scope="row">
-                                    <span class="agent-identity">
-                                        <span
-                                            class="lane-swatch"
-                                            style={{ background: colors.get(agentId) }}
-                                        />
-                                        <code>{agentId}</code>
-                                        {parentId === undefined && (
-                                            <span class="main-badge">Main</span>
-                                        )}
-                                    </span>
-                                </th>
-                                <td class="parent">
-                                    {parentId === undefined ? (
-                                        "–"
-                                    ) : (
-                                        <>
-                                            <code>{parentId}</code>
-                                            {!agents.has(parentId) && " (not recorded)"}
-                                        </>
-                                    )}
-                                </td>
-                                <td data-label="Turns">{turnCount}</td>
-                                <td data-label="Input">{formatCount(usage.inputTokens)}</td>
-                                <td data-label="Cache">{formatCount(cacheTokens(usage))}</td>
-                                <td data-label="Output">{formatCount(usage.outputTokens)}</td>
-                                {reasoning && (
-                                    <td data-label="Reasoning">
-                                        {formatCount(usage.reasoningTokens)}
-                                    </td>
-                                )}
-                                <td class="lane-action">
-                                    {parentId !== undefined && (
-                                        <button
-                                            type="button"
-                                            class="action"
-                                            aria-pressed={shown}
-                                            onClick={() => onToggle(agentId)}
-                                        >
-                                            <Icon name={shown ? "check" : "eye"} />
-                                            {shown ? "Hide lane" : "Show lane"}
-                                        </button>
-                                    )}
-                                </td>
-                            </tr>
-                        );
-                    })}
-                </tbody>
-            </table>
-        </section>
+        <>
+            <button
+                type="button"
+                class="lane-picker"
+                popovertarget="subagent-lanes"
+                aria-label={`Subagent lanes (${agents.length})`}
+            >
+                {agents.length}
+                <Icon name="right" />
+            </button>
+            <div id="subagent-lanes" class="lane-options surface" popover="auto">
+                {agents.map(({ agentId }) => {
+                    const visible = shown.has(agentId);
+                    return (
+                        <button
+                            key={agentId}
+                            type="button"
+                            aria-pressed={visible}
+                            popovertarget="subagent-lanes"
+                            popovertargetaction="hide"
+                            onClick={() => onToggle(agentId)}
+                        >
+                            <code>{agentId}</code>
+                            <Icon name={visible ? "check" : "eye"} />
+                            {visible ? "Hide lane" : "Show lane"}
+                        </button>
+                    );
+                })}
+            </div>
+        </>
     );
 }

@@ -33,7 +33,7 @@ import {
     laneColors,
     preview,
 } from "./format";
-import { AgentList, SessionOverview } from "./session-overview";
+import { SessionOverview } from "./session-overview";
 import { buildRails, RailCell, type RailRow } from "./session-rail";
 
 // ── Row ───────────────────────────────────────────────────────────────
@@ -468,7 +468,6 @@ export function SessionGraph({ session }: { readonly session: SessionRef }) {
         }
     };
     const firstPrompt = main === undefined ? undefined : turns.get(main.agentId)?.[0];
-    const subagents = detail.agents.filter((agent) => !isMain(agent.agentId)).length;
     const title =
         detail.title ??
         (firstPrompt === undefined
@@ -544,29 +543,24 @@ export function SessionGraph({ session }: { readonly session: SessionRef }) {
 
     return (
         <main class="graph-page">
-            <SessionOverview detail={detail} title={title} subagents={subagents} />
+            <SessionOverview
+                detail={detail}
+                title={title}
+                shownLanes={shownLanes}
+                onToggleLane={toggleLane}
+            />
             {error !== undefined && <ErrorMessage error={error} />}
             <div class="session-workspace">
-                <div class="history-column">
-                    <section class="surface">
-                        <header class="surface-header">
-                            <h2>
-                                <Icon name="history" />
-                                Session history
-                            </h2>
-                            <OrderPicker order={order} onChange={setOrder} />
-                        </header>
-                        {graph}
-                    </section>
-                    {subagents > 0 && (
-                        <AgentList
-                            agents={agents}
-                            colors={colors}
-                            shownLanes={shownLanes}
-                            onToggle={toggleLane}
-                        />
-                    )}
-                </div>
+                <section class="history-column surface">
+                    <header class="surface-header">
+                        <h2>
+                            <Icon name="history" />
+                            Session history
+                        </h2>
+                        <OrderPicker order={order} onChange={setOrder} />
+                    </header>
+                    {graph}
+                </section>
                 {selection !== undefined && (
                     <DetailPanel
                         session={session}
